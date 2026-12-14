@@ -17,12 +17,24 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     })
     return
   }
-  const message = err instanceof Error ? err.message : 'Unknown error'
-  console.error('[error]', req.method, req.originalUrl, message)
+  // errors raised by body-parser (invalid JSON, body too large)
+  const status = (err as { status?: number; type?: string } | null)?.status
+  if (status === 400 || status === 413) {
+    res.status(status).json({
+      error: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST',
+      message:
+        status === 413
+          ? 'Dữ liệu gửi lên quá lớn / 请求数据过大'
+          : 'Yêu cầu không hợp lệ / 请求格式错误'
+    })
+    return
+  }
+  // the detail stays in the server log only: never expose SQL or stack
+  // traces to the browser
+  console.error('[error]', req.method, req.originalUrl, err instanceof Error ? err.stack || err.message : err)
   res.status(500).json({
     error: 'INTERNAL_ERROR',
-    message: 'Lỗi hệ thống, vui lòng thử lại / 系统错误，请重试',
-    detail: message
+    message: 'Lỗi hệ thống, vui lòng thử lại / 系统错误，请重试'
   })
 }
 

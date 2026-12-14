@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { useI18n } from '../i18n'
 import { useAuth } from '../lib/auth'
 import { MODULES } from '../config/modules'
 import { LanguageSwitch } from './LanguageSwitch'
-import { IconLogout, IconMenu, IconUser } from './Icons'
+import { IconLogout, IconMenu, IconShield, IconUser } from './Icons'
+import { Modal } from './Modal'
+import { ChangePasswordForm } from './ChangePasswordForm'
+import { useToast } from './Toast'
 
 export function TopBar({
   onToggleSidebar,
@@ -18,6 +22,8 @@ export function TopBar({
   const { user, logout } = useAuth()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const { notify } = useToast()
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -92,6 +98,17 @@ export function TopBar({
               type="button"
               onClick={() => {
                 setMenuOpen(false)
+                setPasswordOpen(true)
+              }}
+              className="flex w-full items-center gap-2 border-b border-slate-100 px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-50"
+            >
+              <IconShield size={16} className="text-slate-400" />
+              {t('password.change')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false)
                 void logout()
               }}
               className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-50"
@@ -102,6 +119,18 @@ export function TopBar({
           </div>
         )}
       </div>
+      {createPortal(
+      <Modal open={passwordOpen} title={t('password.change')} size="sm" onClose={() => setPasswordOpen(false)}>
+        <ChangePasswordForm
+          onCancel={() => setPasswordOpen(false)}
+          onDone={() => {
+            setPasswordOpen(false)
+            notify('success', t('password.changed'))
+          }}
+        />
+      </Modal>,
+      document.body
+      )}
     </header>
   )
 }

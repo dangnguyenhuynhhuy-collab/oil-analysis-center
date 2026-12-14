@@ -36,6 +36,13 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction: process.env.NODE_ENV === 'production',
   port: Number(process.env.PORT || 3001),
+  // number of reverse proxies in front of the app (Caddy / Nginx / platform).
+  // 0 = the app is reached directly, X-Forwarded-For is then ignored.
+  trustProxy: Number(process.env.TRUST_PROXY ?? 1),
+  // development only: lets the test scripts keep the published demo password.
+  // When false, every account still using a published default password must
+  // change it before it can use the system.
+  allowDefaultPasswords: bool(process.env.ALLOW_DEFAULT_PASSWORDS, false),
   db: {
     // pglite = embedded PostgreSQL (default, no server needed)
     // postgres = a real PostgreSQL server (production)

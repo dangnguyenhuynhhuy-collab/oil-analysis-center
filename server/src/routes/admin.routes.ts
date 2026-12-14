@@ -1,11 +1,15 @@
 import { Router } from 'express'
 import fs from 'node:fs'
+import path from 'node:path'
 import { z } from 'zod'
 import { createBackup } from '../db/backup.js'
 import { db } from '../db/index.js'
 import { asyncHandler } from '../middleware/error.js'
 import { requirePermission } from '../middleware/rbac.js'
 import { PERMISSIONS, ROLE_META } from '../lib/permissions.js'
+import { hashPasswordAsync, validatePasswordPolicy } from '../lib/password.js'
+import { writeAudit } from '../lib/audit.js'
+import { clientIp } from '../middleware/auth.js'
 
 const router = Router()
 
@@ -15,7 +19,7 @@ router.get(
   asyncHandler(async (_req, res) => {
     const rows = await db.query(
       [
-        'SELECT u.id, u.username, u.full_name, u.email, u.language, u.is_active, u.is_demo, u.last_login_at,',
+        'SELECT u.id, u.username, u.full_name, u.email, u.language, u.is_active, u.is_demo, u.must_change_password, u.last_login_at,',
         '  u.created_at, r.code AS role_code, r.name_vi AS role_name_vi, r.name_zh AS role_name_zh',
         'FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.id'
       ].join('\n')
@@ -29,6 +33,7 @@ router.get(
         language: String(row.language),
         isActive: Boolean(row.is_active),
         isDemo: Boolean(row.is_demo),
+        mustChangePassword: Boolean(row.must_change_password),
         lastLoginAt: row.last_login_at,
         createdAt: row.created_at,
         roleCode: String(row.role_code),
@@ -36,6 +41,209 @@ router.get(
         roleNameZh: String(row.role_name_zh)
       }))
     })
+  })
+)
+
+const roleCodes = Object.keys(ROLE_META) as [string, ...string[]]
+
+async function roleIdOf(code: string): Promise<number | null> {
+  const rows = await db.query('SELECT id FROM roles WHERE code = $1', [code])
+  return rows[0] ? Number(rows[0].id) : null
+}
+
+const createUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3)
+    .max(64)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Chỉ dùng chữ, số, dấu . _ - / 仅允许字母、数字和 . _ -'),
+  fullName: z.string().trim().min(1).max(128),
+  email: z.string().trim().email().max(128).nullable().optional(),
+  roleCode: z.enum(roleCodes),
+  language: z.enum(['vi', 'zh']).default('vi'),
+  password: z.string().min(1).max(256)
+})
+
+/** Creates an account with a temporary password, changed at first login. */
+router.post(
+  '/users',
+  requirePermission(PERMISSIONS.ADMIN_USERS),
+  asyncHandler(async (req, res) => {
+    const body = createUserSchema.parse(req.body)
+    const policyError = validatePasswordPolicy(body.password, body.username)
+    if (policyError) {
+      res.status(400).json({ error: 'WEAK_PASSWORD', message: policyError })
+      return
+    }
+    const existing = await db.query('SELECT id FROM users WHERE lower(username) = lower($1)', [body.username])
+    if (existing.length) {
+      res.status(409).json({ error: 'DUPLICATE', message: 'Tên đăng nhập đã tồn tại / 用户名已存在' })
+      return
+    }
+    const roleId = await roleIdOf(body.roleCode)
+    if (!roleId) {
+      res.status(400).json({ error: 'INVALID_ROLE', message: 'Vai trò không hợp lệ / 角色无效' })
+      return
+    }
+    const rows = await db.query(
+      'INSERT INTO users (username, password_hash, full_name, email, role_id, language, is_active, is_demo, must_change_password) VALUES ($1,$2,$3,$4,$5,$6,TRUE,FALSE,TRUE) RETURNING id',
+      [body.username, await hashPasswordAsync(body.password), body.fullName, body.email ?? null, roleId, body.language]
+    )
+    const id = Number(rows[0].id)
+    await writeAudit({
+      entityType: 'user',
+      entityId: id,
+      action: 'CREATE_USER',
+      newValue: body.username + ' (' + body.roleCode + ')',
+      userId: req.user!.id,
+      userName: req.user!.username,
+      ipAddress: clientIp(req)
+    })
+    res.status(201).json({ ok: true, id })
+  })
+)
+
+const updateUserSchema = z.object({
+  fullName: z.string().trim().min(1).max(128).optional(),
+  email: z.string().trim().email().max(128).nullable().optional(),
+  roleCode: z.enum(roleCodes).optional(),
+  isActive: z.boolean().optional()
+})
+
+router.patch(
+  '/users/:id',
+  requirePermission(PERMISSIONS.ADMIN_USERS),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'BAD_REQUEST', message: 'ID không hợp lệ / ID 无效' })
+      return
+    }
+    const body = updateUserSchema.parse(req.body)
+    const rows = await db.query(
+      'SELECT u.id, u.username, u.full_name, u.email, u.is_active, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1',
+      [id]
+    )
+    const target = rows[0]
+    if (!target) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Không tìm thấy tài khoản / 未找到账号' })
+      return
+    }
+    const isSelf = id === req.user!.id
+    if (isSelf && (body.isActive === false || (body.roleCode && body.roleCode !== 'ADMIN'))) {
+      res.status(400).json({
+        error: 'SELF_LOCKOUT',
+        message: 'Không thể tự khóa hoặc tự hạ quyền tài khoản đang dùng / 不能停用或降级当前登录账号'
+      })
+      return
+    }
+    // never leave the system without an active administrator
+    const losesAdmin =
+      String(target.role_code) === 'ADMIN' &&
+      Boolean(target.is_active) &&
+      (body.isActive === false || (body.roleCode !== undefined && body.roleCode !== 'ADMIN'))
+    if (losesAdmin) {
+      const admins = await db.query(
+        "SELECT COUNT(*)::int AS c FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'ADMIN' AND u.is_active = TRUE"
+      )
+      if (Number(admins[0]?.c ?? 0) <= 1) {
+        res.status(400).json({
+          error: 'LAST_ADMIN',
+          message: 'Phải còn ít nhất một quản trị viên hoạt động / 至少需要保留一个启用的管理员'
+        })
+        return
+      }
+    }
+
+    const sets: string[] = []
+    const params: unknown[] = []
+    const changes: string[] = []
+    if (body.fullName !== undefined && body.fullName !== target.full_name) {
+      params.push(body.fullName)
+      sets.push('full_name = $' + params.length)
+      changes.push('fullName')
+    }
+    if (body.email !== undefined && body.email !== target.email) {
+      params.push(body.email)
+      sets.push('email = $' + params.length)
+      changes.push('email')
+    }
+    if (body.roleCode !== undefined && body.roleCode !== target.role_code) {
+      const roleId = await roleIdOf(body.roleCode)
+      if (!roleId) {
+        res.status(400).json({ error: 'INVALID_ROLE', message: 'Vai trò không hợp lệ / 角色无效' })
+        return
+      }
+      params.push(roleId)
+      sets.push('role_id = $' + params.length)
+      changes.push('role: ' + target.role_code + ' -> ' + body.roleCode)
+    }
+    if (body.isActive !== undefined && body.isActive !== Boolean(target.is_active)) {
+      params.push(body.isActive)
+      sets.push('is_active = $' + params.length)
+      changes.push('isActive: ' + body.isActive)
+    }
+    if (!sets.length) {
+      res.json({ ok: true, changed: false })
+      return
+    }
+    params.push(id)
+    await db.query('UPDATE users SET ' + sets.join(', ') + ', updated_at = now() WHERE id = $' + params.length, params)
+    if (body.isActive === false) {
+      await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
+    }
+    await writeAudit({
+      entityType: 'user',
+      entityId: id,
+      action: 'UPDATE_USER',
+      newValue: changes.join('; '),
+      userId: req.user!.id,
+      userName: req.user!.username,
+      ipAddress: clientIp(req)
+    })
+    res.json({ ok: true, changed: true })
+  })
+)
+
+/** Sets a temporary password; the user must change it at next login. */
+router.post(
+  '/users/:id/reset-password',
+  requirePermission(PERMISSIONS.ADMIN_USERS),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'BAD_REQUEST', message: 'ID không hợp lệ / ID 无效' })
+      return
+    }
+    const body = z.object({ password: z.string().min(1).max(256) }).parse(req.body)
+    const rows = await db.query('SELECT id, username FROM users WHERE id = $1', [id])
+    const target = rows[0]
+    if (!target) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Không tìm thấy tài khoản / 未找到账号' })
+      return
+    }
+    const policyError = validatePasswordPolicy(body.password, String(target.username))
+    if (policyError) {
+      res.status(400).json({ error: 'WEAK_PASSWORD', message: policyError })
+      return
+    }
+    await db.query(
+      'UPDATE users SET password_hash = $1, must_change_password = TRUE, updated_at = now() WHERE id = $2',
+      [await hashPasswordAsync(body.password), id]
+    )
+    // every open session of that account is closed
+    await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
+    await writeAudit({
+      entityType: 'user',
+      entityId: id,
+      action: 'RESET_PASSWORD',
+      fieldName: 'password',
+      userId: req.user!.id,
+      userName: req.user!.username,
+      ipAddress: clientIp(req)
+    })
+    res.json({ ok: true })
   })
 )
 
@@ -63,7 +271,8 @@ router.get(
   '/audit-logs',
   requirePermission(PERMISSIONS.ADMIN_AUDIT),
   asyncHandler(async (req, res) => {
-    const limit = Math.min(Number(req.query.limit) || 100, 500)
+    const requested = Math.trunc(Number(req.query.limit))
+    const limit = Number.isFinite(requested) && requested > 0 ? Math.min(requested, 500) : 100
     const rows = await db.query(
       'SELECT id, entity_type, entity_id, action, field_name, old_value, new_value, user_name, ip_address, created_at FROM audit_logs ORDER BY id DESC LIMIT ' + limit
     )
@@ -114,7 +323,8 @@ router.get(
     const stat = fs.statSync(file)
     res.json({
       ok: true,
-      file,
+      // file name only: the absolute server path is not exposed
+      file: path.basename(file),
       sizeBytes: stat.size,
       createdAt: new Date().toISOString()
     })

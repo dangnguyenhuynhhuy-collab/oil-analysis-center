@@ -7,6 +7,7 @@ export type UserSession = {
   language: 'vi' | 'zh'
   role: { code: string; nameVi?: string; nameZh?: string }
   permissions: string[]
+  mustChangePassword?: boolean
 }
 
 export type MetaResponse = {

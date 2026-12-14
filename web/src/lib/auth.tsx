@@ -8,6 +8,8 @@ type AuthValue = {
   loading: boolean
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  refresh: () => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   can: (permission: string) => boolean
 }
 
@@ -60,14 +62,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [loadSession])
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await api('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })
+    await loadSession()
+  }, [loadSession])
+
   const can = useCallback(
     (permission: string) => Boolean(user?.permissions?.includes(permission)),
     [user]
   )
 
   const value = useMemo<AuthValue>(
-    () => ({ user, loading, login, logout, can }),
-    [user, loading, login, logout, can]
+    () => ({ user, loading, login, logout, refresh: loadSession, changePassword, can }),
+    [user, loading, login, logout, loadSession, changePassword, can]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

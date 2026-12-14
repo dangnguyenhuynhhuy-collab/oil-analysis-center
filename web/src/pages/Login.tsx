@@ -145,30 +145,6 @@ export function Login() {
             {submitting ? t('login.loading') : t('login.submit')}
           </button>
         </form>
-
-        <div className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {t('login.demoAccounts')}
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600">
-            <div className="rounded bg-white px-2.5 py-2 ring-1 ring-slate-200">
-              <span className="block font-semibold text-navy-800">admin</span>
-              {language === 'zh' ? '系统管理员' : 'Quản trị hệ thống'}
-            </div>
-            <div className="rounded bg-white px-2.5 py-2 ring-1 ring-slate-200">
-              <span className="block font-semibold text-navy-800">rcl</span>
-              {language === 'zh' ? 'RCL 工程师' : 'Kỹ sư RCL'}
-            </div>
-            <div className="rounded bg-white px-2.5 py-2 ring-1 ring-slate-200">
-              <span className="block font-semibold text-navy-800">lab</span>
-              {language === 'zh' ? '化验室' : 'Phòng thí nghiệm'}
-            </div>
-            <div className="rounded bg-white px-2.5 py-2 ring-1 ring-slate-200">
-              <span className="block font-semibold text-navy-800">viewer</span>
-              {language === 'zh' ? '管理层查看' : 'Quản lý / Xem'}
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   )
