@@ -122,7 +122,9 @@ npm start                     # Express phục vụ cả API và SPA tại http:
 
 ### 3.4 Tài khoản DEMO / 演示账号
 
-Mật khẩu chung: **Oac@2026**
+Mật khẩu DEMO nằm trong `server/src/db/seed.ts` (chỉ dùng cho môi trường phát triển).
+Mọi tài khoản còn dùng mật khẩu mặc định **bắt buộc đổi mật khẩu ở lần đăng nhập tiếp theo**,
+trừ khi đặt `ALLOW_DEFAULT_PASSWORDS=true` (chỉ dùng khi chạy các script test trên máy dev).
 
 | Tài khoản | Vai trò | Quyền chính |
 |---|---|---|
@@ -132,7 +134,19 @@ Mật khẩu chung: **Oac@2026**
 | `viewer` | Người xem / 管理层 | Chỉ xem dashboard, báo cáo, tình trạng dầu |
 
 > Tài khoản `admin` còn tồn tại sau khi xoá dữ liệu DEMO (cơ chế **bootstrap administrator**).
-> Đổi mật khẩu bằng biến môi trường `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` trước lần chạy đầu.
+> Mật khẩu ban đầu lấy từ `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` và phải đổi ở lần đăng nhập đầu tiên.
+
+### 3.4.1 Bảo mật / 安全
+
+| Cơ chế | Mô tả |
+|---|---|
+| Đổi mật khẩu bắt buộc | Tài khoản mới, mật khẩu do admin đặt lại, và tài khoản còn dùng mật khẩu mặc định phải đổi mật khẩu trước khi dùng hệ thống |
+| Chính sách mật khẩu | ≥ 10 ký tự, có chữ và số, không chứa tên đăng nhập, không dùng mật khẩu mặc định |
+| Giới hạn đăng nhập sai | 5 lần sai / tài khoản / 15 phút, 30 lần sai / IP / 15 phút → khóa 15 phút (HTTP 429) |
+| Quản lý tài khoản | Admin → Tài khoản: thêm, sửa vai trò, khóa/mở, đặt lại mật khẩu (luôn giữ ít nhất 1 admin) |
+| Header bảo mật | `X-Frame-Options`, `nosniff`, CSP (production), HSTS khi `COOKIE_SECURE=true` |
+| Lỗi hệ thống | Chi tiết lỗi chỉ ghi vào log server, không trả về trình duyệt |
+| `TRUST_PROXY` | Số reverse proxy phía trước app (mặc định 1). Đặt `0` nếu truy cập trực tiếp, để không thể giả IP qua `X-Forwarded-For` |
 
 ### 3.5 Chế độ Empty Data (không dùng dữ liệu DEMO)
 

@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-oac}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oac_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-oac}
     volumes:
       - oac-db:/var/lib/postgresql/data
@@ -24,19 +24,24 @@ services:
       NODE_ENV: production
       PORT: "3001"
       DB_DRIVER: postgres
-      DATABASE_URL: postgres://${POSTGRES_USER:-oac}:${POSTGRES_PASSWORD:-oac_change_me}@db:5432/${POSTGRES_DB:-oac}
+      DATABASE_URL: postgres://${POSTGRES_USER:-oac}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-oac}
       DB_AUTO_MIGRATE: "true"
       DB_AUTO_SEED: "true"
       SEED_DEMO_DATA: "false"
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-change_me_now}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in .env}
       SESSION_TTL_HOURS: "12"
-      COOKIE_SECURE: "false"
+      # set COOKIE_SECURE=true in .env once HTTPS (Caddy) is in front of the app
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ALLOW_DEFAULT_PASSWORDS: "false"
     ports:
       - "${APP_PORT:-3001}:3001"
     volumes:
       - oac-uploads:/app/server/data/uploads
+      - oac-backups:/app/server/backups
 
 volumes:
   oac-db:
   oac-uploads:
+  oac-backups:

@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { Modal } from '../components/Modal'
+import { useToast } from '../components/Toast'
 import { useI18n } from '../i18n'
 import { formatDate } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
@@ -13,6 +16,7 @@ type AdminUser = {
   language: string
   isActive: boolean
   isDemo: boolean
+  mustChangePassword: boolean
   lastLoginAt: string | null
   createdAt: string
   roleCode: string
@@ -50,6 +54,223 @@ type Setting = {
   updatedAt: string
 }
 
+type UserForm = {
+  username: string
+  fullName: string
+  email: string
+  roleCode: string
+  language: 'vi' | 'zh'
+  isActive: boolean
+  password: string
+}
+
+const EMPTY_FORM: UserForm = {
+  username: '',
+  fullName: '',
+  email: '',
+  roleCode: 'VIEWER',
+  language: 'vi',
+  isActive: true,
+  password: ''
+}
+
+/** Create / edit account and reset password dialogs / 账号管理对话框. */
+function UserDialogs({
+  roles,
+  editing,
+  resetting,
+  creating,
+  onClose,
+  onSaved
+}: {
+  roles: AdminRole[]
+  editing: AdminUser | null
+  resetting: AdminUser | null
+  creating: boolean
+  onClose: () => void
+  onSaved: (message: string) => void
+}) {
+  const { t, language } = useI18n()
+  const [form, setForm] = useState<UserForm>(EMPTY_FORM)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setError(null)
+    if (editing) {
+      setForm({
+        ...EMPTY_FORM,
+        username: editing.username,
+        fullName: editing.fullName,
+        email: editing.email ?? '',
+        roleCode: editing.roleCode,
+        isActive: editing.isActive
+      })
+    } else {
+      setForm(EMPTY_FORM)
+    }
+  }, [editing, resetting, creating])
+
+  const set = <K extends keyof UserForm>(key: K, value: UserForm[K]) => setForm((f) => ({ ...f, [key]: value }))
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setError(null)
+    setSaving(true)
+    try {
+      if (creating) {
+        await api('/admin/users', {
+          method: 'POST',
+          body: {
+            username: form.username.trim(),
+            fullName: form.fullName.trim(),
+            email: form.email.trim() || null,
+            roleCode: form.roleCode,
+            language: form.language,
+            password: form.password
+          }
+        })
+        onSaved(t('admin.userSaved'))
+      } else if (editing) {
+        await api('/admin/users/' + editing.id, {
+          method: 'PATCH',
+          body: {
+            fullName: form.fullName.trim(),
+            email: form.email.trim() || null,
+            roleCode: form.roleCode,
+            isActive: form.isActive
+          }
+        })
+        onSaved(t('admin.userSaved'))
+      } else if (resetting) {
+        await api('/admin/users/' + resetting.id + '/reset-password', {
+          method: 'POST',
+          body: { password: form.password }
+        })
+        onSaved(t('admin.passwordReset'))
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const open = creating || editing !== null || resetting !== null
+  const title = creating
+    ? t('admin.addUser')
+    : editing
+      ? t('admin.editUser')
+      : t('admin.resetPassword') + (resetting ? ' — @' + resetting.username : '')
+
+  return (
+    <Modal open={open} title={title} size="sm" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        {(creating || editing) && (
+          <>
+            <div>
+              <label className="label-base" htmlFor="user-username">{t('admin.username')}</label>
+              <input
+                id="user-username"
+                className="input-base"
+                value={form.username}
+                onChange={(e) => set('username', e.target.value)}
+                disabled={!creating}
+                required
+                autoComplete="off"
+              />
+            </div>
+            <div>
+              <label className="label-base" htmlFor="user-fullname">{t('admin.fullName')}</label>
+              <input
+                id="user-fullname"
+                className="input-base"
+                value={form.fullName}
+                onChange={(e) => set('fullName', e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="label-base" htmlFor="user-email">{t('admin.email')}</label>
+              <input
+                id="user-email"
+                type="email"
+                className="input-base"
+                value={form.email}
+                onChange={(e) => set('email', e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label-base" htmlFor="user-role">{t('admin.role')}</label>
+              <select
+                id="user-role"
+                className="input-base"
+                value={form.roleCode}
+                onChange={(e) => set('roleCode', e.target.value)}
+              >
+                {roles.map((role) => (
+                  <option key={role.code} value={role.code}>
+                    {language === 'zh' ? role.nameZh : role.nameVi} ({role.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
+        {creating && (
+          <div>
+            <label className="label-base" htmlFor="user-language">{t('admin.language')}</label>
+            <select
+              id="user-language"
+              className="input-base"
+              value={form.language}
+              onChange={(e) => set('language', e.target.value === 'zh' ? 'zh' : 'vi')}
+            >
+              <option value="vi">Tiếng Việt</option>
+              <option value="zh">简体中文</option>
+            </select>
+          </div>
+        )}
+        {editing && (
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} />
+            {t('admin.active')}
+          </label>
+        )}
+        {(creating || resetting) && (
+          <div>
+            <label className="label-base" htmlFor="user-password">{t('password.temporary')}</label>
+            <input
+              id="user-password"
+              type="password"
+              autoComplete="new-password"
+              className="input-base"
+              value={form.password}
+              onChange={(e) => set('password', e.target.value)}
+              required
+            />
+            <p className="mt-1 text-xs text-slate-500">{t('password.rules')}</p>
+            <p className="mt-1 text-xs text-amber-700">
+              {creating ? t('admin.tempPasswordHint') : t('admin.resetPasswordHint')}
+            </p>
+          </div>
+        )}
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {t('action.cancel')}
+          </button>
+          <button type="submit" className="btn-primary" disabled={saving}>
+            {saving ? t('action.saving') : t('action.save')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 const TABS = ['users', 'roles', 'audit', 'settings'] as const
 type Tab = (typeof TABS)[number]
 
@@ -61,6 +282,22 @@ export function Admin() {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [settings, setSettings] = useState<Setting[]>([])
   const [loading, setLoading] = useState(true)
+  const { can } = useAuth()
+  const { notify } = useToast()
+  const canManageUsers = can('admin.users')
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<AdminUser | null>(null)
+  const [resetting, setResetting] = useState<AdminUser | null>(null)
+
+  const reloadUsers = useCallback(() => {
+    api<{ items: AdminUser[] }>('/admin/users').then((d) => setUsers(d.items)).catch(() => setUsers([]))
+  }, [])
+
+  const closeDialogs = () => {
+    setCreating(false)
+    setEditing(null)
+    setResetting(null)
+  }
 
   useEffect(() => {
     setLoading(true)
@@ -84,6 +321,19 @@ export function Admin() {
     <div>
       <PageHeader title={t('admin.title')} subtitle={t('admin.subtitle')} />
 
+      <UserDialogs
+        roles={roles}
+        creating={creating}
+        editing={editing}
+        resetting={resetting}
+        onClose={closeDialogs}
+        onSaved={(message) => {
+          closeDialogs()
+          notify('success', message)
+          reloadUsers()
+        }}
+      />
+
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map((item) => (
           <button
@@ -99,6 +349,11 @@ export function Admin() {
             {tabLabel[item]}
           </button>
         ))}
+        {tab === 'users' && canManageUsers && (
+          <button type="button" className="btn-primary ml-auto" onClick={() => setCreating(true)}>
+            {t('admin.addUser')}
+          </button>
+        )}
       </div>
 
       <div className="card overflow-hidden">
@@ -114,6 +369,7 @@ export function Admin() {
                   <th>{t('admin.role')}</th>
                   <th>{t('admin.status')}</th>
                   <th>{t('admin.lastLogin')}</th>
+                  {canManageUsers && <th className="text-right">{t('admin.action')}</th>}
                 </tr>
               </thead>
               <tbody className="table-body">
@@ -131,8 +387,23 @@ export function Admin() {
                       <span className={user.isActive ? 'text-emerald-600' : 'text-slate-400'}>
                         {user.isActive ? t('admin.active') : t('admin.inactive')}
                       </span>
+                      {user.mustChangePassword && (
+                        <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                          {t('password.mustChange')}
+                        </span>
+                      )}
                     </td>
                     <td>{user.lastLoginAt ? formatDate(user.lastLoginAt) : '—'}</td>
+                    {canManageUsers && (
+                      <td className="whitespace-nowrap text-right">
+                        <button type="button" className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => setEditing(user)}>
+                          {t('action.edit')}
+                        </button>
+                        <button type="button" className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => setResetting(user)}>
+                          {t('admin.resetPassword')}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

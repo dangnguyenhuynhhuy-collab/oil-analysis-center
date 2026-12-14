@@ -13,6 +13,7 @@ export type AuthUser = {
   language: string
   sessionId: string
   csrfToken: string
+  mustChangePassword: boolean
 }
 
 declare global {
@@ -41,7 +42,7 @@ export function readCookie(req: Request, name: string): string | undefined {
 
 async function loadUserFromSession(token: string): Promise<AuthUser | null> {
   const rows = await db.query(
-    'SELECT u.id, u.username, u.full_name, u.role_id, r.code AS role_code, r.permissions, u.language, s.id AS session_id, s.csrf_token FROM sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.is_active = TRUE',
+    'SELECT u.id, u.username, u.full_name, u.role_id, r.code AS role_code, r.permissions, u.language, u.must_change_password, s.id AS session_id, s.csrf_token FROM sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.is_active = TRUE',
     [hashToken(token)]
   )
   const row = rows[0]
@@ -56,9 +57,13 @@ async function loadUserFromSession(token: string): Promise<AuthUser | null> {
     permissions,
     language: String(row.language || 'vi'),
     sessionId: String(row.session_id),
-    csrfToken: String(row.csrf_token)
+    csrfToken: String(row.csrf_token),
+    mustChangePassword: Boolean(row.must_change_password)
   }
 }
+
+// the only endpoints an account may call while it must change its password
+const PASSWORD_CHANGE_ALLOWED = ['/api/auth/me', '/api/auth/change-password', '/api/auth/language']
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -74,6 +79,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return
     }
     req.user = user
+    if (user.mustChangePassword && !PASSWORD_CHANGE_ALLOWED.includes(req.originalUrl.split('?')[0])) {
+      res.status(403).json({
+        error: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Vui lòng đổi mật khẩu trước khi tiếp tục / 请先修改密码'
+      })
+      return
+    }
     next()
   } catch (err) {
     next(err)
@@ -98,8 +110,11 @@ export async function requireCsrf(req: Request, res: Response, next: NextFunctio
   }
 }
 
+/**
+ * Client address for audit logs and login limits. Uses req.ip, which Express
+ * derives from X-Forwarded-For only for the number of proxies configured in
+ * TRUST_PROXY, so a client cannot forge its address with the header.
+ */
 export function clientIp(req: Request): string {
-  const forwarded = req.header('x-forwarded-for')
-  if (forwarded) return forwarded.split(',')[0].trim()
   return req.ip || req.socket.remoteAddress || ''
 }

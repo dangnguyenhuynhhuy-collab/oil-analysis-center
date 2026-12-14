@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useAuth } from './lib/auth'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
+import { ForceChangePassword } from './pages/ForceChangePassword'
 import { Dashboard } from './pages/Dashboard'
 import { OilMaster } from './pages/OilMaster'
 import { Equipment } from './pages/Equipment'
@@ -30,6 +31,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
     )
   }
   if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />
+  if (user.mustChangePassword) return <ForceChangePassword />
   return <>{children}</>
 }
 

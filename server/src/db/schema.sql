@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- added after the first release: an account created with a temporary or a
+-- published default password must change it before using the system
+ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE TABLE IF NOT EXISTS sessions (
   id           TEXT PRIMARY KEY,
   token_hash   TEXT NOT NULL UNIQUE,

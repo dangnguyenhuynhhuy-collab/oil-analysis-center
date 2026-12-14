@@ -5,10 +5,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { config } from './config.js'
 import { db } from './db/index.js'
-import { runMigration, ensureBootstrapAdmin, ensureRoles } from './db/migrate.js'
+import { runMigration, ensureBootstrapAdmin, ensureRoles, flagDefaultPasswords } from './db/migrate.js'
 import { runSeed } from './db/seed.js'
 import { requireAuth, requireCsrf } from './middleware/auth.js'
 import { errorHandler, notFound } from './middleware/error.js'
+import { securityHeaders } from './middleware/security.js'
 import authRoutes from './routes/auth.routes.js'
 import metaRoutes from './routes/meta.routes.js'
 import dashboardRoutes from './routes/dashboard.routes.js'
@@ -25,7 +26,9 @@ import trendRoutes from './routes/trend.routes.js'
 async function bootstrap(): Promise<void> {
   const app = express()
 
-  app.set('trust proxy', 1)
+  app.set('trust proxy', config.trustProxy)
+  app.disable('x-powered-by')
+  app.use(securityHeaders)
   app.use(express.json({ limit: '8mb' }))
   app.use(express.urlencoded({ extended: true }))
   app.use(cookieParser())
@@ -81,6 +84,20 @@ async function bootstrap(): Promise<void> {
   }
   // an empty database always owns a usable administrator
   await ensureBootstrapAdmin()
+  // accounts still using a published password must change it at next login
+  await flagDefaultPasswords()
+  if (config.isProduction && !config.session.cookieSecure) {
+    console.warn('[security] COOKIE_SECURE=false in production: enable it once the site is served over HTTPS')
+  }
+  if (config.allowDefaultPasswords) {
+    console.warn('[security] ALLOW_DEFAULT_PASSWORDS=true: default passwords are accepted (development only)')
+  }
+  // expired sessions are removed every hour
+  setInterval(() => {
+    db.query('DELETE FROM sessions WHERE expires_at < now()').catch((err) =>
+      console.error('[db] session cleanup failed', err)
+    )
+  }, 60 * 60 * 1000).unref()
 
   app.listen(config.port, () => {
     console.log('[server] OIL ANALYSIS CENTER API listening on http://localhost:' + config.port)

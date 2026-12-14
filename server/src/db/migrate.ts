@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { db } from './index.js'
 import { config } from '../config.js'
-import { hashPassword } from '../lib/password.js'
+import { hashPassword, usesKnownDefaultPassword } from '../lib/password.js'
 import { ROLE_META, ROLE_PERMISSIONS, type RoleCode } from '../lib/permissions.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -27,7 +27,13 @@ export async function ensureRoles(): Promise<void> {
   }
 }
 
+/** Columns added after the first release, also needed when DB_AUTO_MIGRATE=false. */
+export async function ensureSecurityColumns(): Promise<void> {
+  await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE')
+}
+
 export async function ensureBootstrapAdmin(): Promise<void> {
+  await ensureSecurityColumns()
   const rows = await db.query('SELECT COUNT(*)::int AS c FROM users')
   if (Number(rows[0]?.c ?? 0) > 0) return
 
@@ -39,14 +45,35 @@ export async function ensureBootstrapAdmin(): Promise<void> {
   if (!roleId) throw new Error('Role ADMIN is missing, run the migration first')
 
   await db.query(
-    'INSERT INTO users (username, password_hash, full_name, email, role_id, language, is_active, is_demo) VALUES ($1,$2,$3,$4,$5,$6,TRUE,FALSE)',
-    [username, hashPassword(password), 'Quản trị hệ thống', null, roleId, 'vi']
+    // the bootstrap password comes from a config file: always replaced at first login
+    'INSERT INTO users (username, password_hash, full_name, email, role_id, language, is_active, is_demo, must_change_password) VALUES ($1,$2,$3,$4,$5,$6,TRUE,FALSE,$7)',
+    [username, hashPassword(password), 'Quản trị hệ thống', null, roleId, 'vi', !config.allowDefaultPasswords]
   )
   await db.query(
     "INSERT INTO system_settings (key, value, description) VALUES ('dataset_mode', $1, 'Chế độ dữ liệu / 数据模式') ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()",
     [JSON.stringify({ mode: 'EMPTY' }), JSON.stringify({ mode: 'EMPTY' })]
   )
   console.log('[db] bootstrap administrator created: ' + username)
+}
+
+/**
+ * Marks every account whose password is still a published default
+ * (README / .env.example / docker-compose) so it must be changed at the next
+ * login. Skipped when ALLOW_DEFAULT_PASSWORDS=true (development / test scripts).
+ */
+export async function flagDefaultPasswords(): Promise<void> {
+  if (config.allowDefaultPasswords) return
+  const rows = await db.query('SELECT id, username, password_hash FROM users WHERE must_change_password = FALSE')
+  let flagged = 0
+  for (const row of rows) {
+    if (usesKnownDefaultPassword(String(row.password_hash))) {
+      await db.query('UPDATE users SET must_change_password = TRUE, updated_at = now() WHERE id = $1', [Number(row.id)])
+      flagged++
+    }
+  }
+  if (flagged) {
+    console.warn('[security] ' + flagged + ' account(s) use a default password and must change it at next login')
+  }
 }
 
 export async function runMigration(): Promise<void> {

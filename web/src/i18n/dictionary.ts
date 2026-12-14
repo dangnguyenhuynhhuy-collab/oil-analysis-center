@@ -43,7 +43,6 @@ export const DICT = {
   'login.password': { vi: 'Mật khẩu', zh: '密码' },
   'login.submit': { vi: 'Đăng nhập', zh: '登录' },
   'login.loading': { vi: 'Đang kiểm tra thông tin đăng nhập...', zh: '正在验证登录信息...' },
-  'login.demoAccounts': { vi: 'Tài khoản DEMO (mật khẩu: Oac@2026)', zh: 'DEMO 账号（密码：Oac@2026）' },
   'login.error': { vi: 'Đăng nhập không thành công', zh: '登录失败' },
   'login.feature1': { vi: 'Theo dõi & phân tích kết quả kiểm nghiệm dầu theo thời gian thực', zh: '实时跟踪与分析油品检测结果' },
   'login.feature2': { vi: 'Phân loại trạng thái dầu theo tiêu chuẩn đã được cấu hình', zh: '依据已配置标准自动判定油品状态' },
@@ -580,6 +579,30 @@ export const DICT = {
   'trendDirection.DOWN': { vi: 'Đang giảm', zh: '下降' },
   'trendDirection.STABLE': { vi: 'Ổn định', zh: '稳定' },
   'trendDirection.UNKNOWN': { vi: 'Chưa đủ dữ liệu', zh: '数据不足' },
+
+  'password.change': { vi: 'Đổi mật khẩu', zh: '修改密码' },
+  'password.current': { vi: 'Mật khẩu hiện tại', zh: '当前密码' },
+  'password.new': { vi: 'Mật khẩu mới', zh: '新密码' },
+  'password.confirm': { vi: 'Nhập lại mật khẩu mới', zh: '确认新密码' },
+  'password.rules': { vi: 'Ít nhất 10 ký tự, có cả chữ và số, không chứa tên đăng nhập.', zh: '至少 10 个字符，需同时包含字母和数字，且不能包含用户名。' },
+  'password.mismatch': { vi: 'Hai mật khẩu mới không khớp', zh: '两次输入的新密码不一致' },
+  'password.failed': { vi: 'Đổi mật khẩu không thành công', zh: '修改密码失败' },
+  'password.submit': { vi: 'Đổi mật khẩu', zh: '修改密码' },
+  'password.changed': { vi: 'Đã đổi mật khẩu', zh: '密码已修改' },
+  'password.forceTitle': { vi: 'Cần đổi mật khẩu', zh: '需要修改密码' },
+  'password.forceSubtitle': { vi: 'Mật khẩu hiện tại là mật khẩu tạm hoặc mặc định. Vui lòng đặt mật khẩu mới cho tài khoản', zh: '当前密码为临时或默认密码，请为以下账号设置新密码' },
+  'password.temporary': { vi: 'Mật khẩu tạm', zh: '临时密码' },
+  'password.mustChange': { vi: 'Chờ đổi mật khẩu', zh: '待修改密码' },
+
+  'admin.addUser': { vi: 'Thêm tài khoản', zh: '新增账号' },
+  'admin.editUser': { vi: 'Sửa tài khoản', zh: '编辑账号' },
+  'admin.resetPassword': { vi: 'Đặt lại mật khẩu', zh: '重置密码' },
+  'admin.resetPasswordHint': { vi: 'Người dùng sẽ phải đổi mật khẩu này ở lần đăng nhập tiếp theo. Mọi phiên đang mở của tài khoản sẽ bị đăng xuất.', zh: '用户下次登录时必须修改该密码，该账号所有已登录会话将被注销。' },
+  'admin.tempPasswordHint': { vi: 'Người dùng sẽ phải đổi mật khẩu tạm này ở lần đăng nhập đầu tiên.', zh: '用户首次登录时必须修改该临时密码。' },
+  'admin.email': { vi: 'Email', zh: '邮箱' },
+  'admin.language': { vi: 'Ngôn ngữ', zh: '语言' },
+  'admin.userSaved': { vi: 'Đã lưu tài khoản', zh: '账号已保存' },
+  'admin.passwordReset': { vi: 'Đã đặt lại mật khẩu', zh: '密码已重置' },
 } as const
 
 export type TranslationKey = keyof typeof DICT
