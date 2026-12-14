@@ -603,6 +603,9 @@ export const DICT = {
   'admin.language': { vi: 'Ngôn ngữ', zh: '语言' },
   'admin.userSaved': { vi: 'Đã lưu tài khoản', zh: '账号已保存' },
   'admin.passwordReset': { vi: 'Đã đặt lại mật khẩu', zh: '密码已重置' },
+  'admin.department': { vi: 'Phòng ban / khu vực', zh: '部门 / 区域' },
+  'admin.allDepartments': { vi: 'Tất cả khu vực', zh: '全部区域' },
+  'admin.departmentHint': { vi: 'Để "Tất cả khu vực" cho tài khoản quản trị. Hiện phòng ban chỉ dùng để ghi nhận, chưa giới hạn dữ liệu được xem.', zh: '管理员账号请选择“全部区域”。目前部门仅用于记录，尚未限制可查看的数据。' },
 } as const
 
 export type TranslationKey = keyof typeof DICT

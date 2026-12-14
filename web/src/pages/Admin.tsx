@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
+import type { MetaResponse } from '../lib/types'
 import { useI18n } from '../i18n'
 import { formatDate } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
@@ -22,7 +23,12 @@ type AdminUser = {
   roleCode: string
   roleNameVi: string
   roleNameZh: string
+  departmentId: number | null
+  departmentNameVi: string | null
+  departmentNameZh: string | null
 }
+
+type Department = MetaResponse['filters']['departments'][number]
 
 type AdminRole = {
   id: number
@@ -61,6 +67,7 @@ type UserForm = {
   roleCode: string
   language: 'vi' | 'zh'
   isActive: boolean
+  departmentId: string
   password: string
 }
 
@@ -71,12 +78,14 @@ const EMPTY_FORM: UserForm = {
   roleCode: 'VIEWER',
   language: 'vi',
   isActive: true,
+  departmentId: '',
   password: ''
 }
 
 /** Create / edit account and reset password dialogs / 账号管理对话框. */
 function UserDialogs({
   roles,
+  departments,
   editing,
   resetting,
   creating,
@@ -84,6 +93,7 @@ function UserDialogs({
   onSaved
 }: {
   roles: AdminRole[]
+  departments: Department[]
   editing: AdminUser | null
   resetting: AdminUser | null
   creating: boolean
@@ -104,7 +114,8 @@ function UserDialogs({
         fullName: editing.fullName,
         email: editing.email ?? '',
         roleCode: editing.roleCode,
-        isActive: editing.isActive
+        isActive: editing.isActive,
+        departmentId: editing.departmentId ? String(editing.departmentId) : ''
       })
     } else {
       setForm(EMPTY_FORM)
@@ -127,6 +138,7 @@ function UserDialogs({
             email: form.email.trim() || null,
             roleCode: form.roleCode,
             language: form.language,
+            departmentId: form.departmentId ? Number(form.departmentId) : null,
             password: form.password
           }
         })
@@ -138,6 +150,7 @@ function UserDialogs({
             fullName: form.fullName.trim(),
             email: form.email.trim() || null,
             roleCode: form.roleCode,
+            departmentId: form.departmentId ? Number(form.departmentId) : null,
             isActive: form.isActive
           }
         })
@@ -215,6 +228,23 @@ function UserDialogs({
                 ))}
               </select>
             </div>
+            <div>
+              <label className="label-base" htmlFor="user-department">{t('admin.department')}</label>
+              <select
+                id="user-department"
+                className="input-base"
+                value={form.departmentId}
+                onChange={(e) => set('departmentId', e.target.value)}
+              >
+                <option value="">{t('admin.allDepartments')}</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={String(dept.id)}>
+                    {(language === 'zh' ? dept.nameZh : dept.nameVi) + ' (' + dept.code + ')'}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">{t('admin.departmentHint')}</p>
+            </div>
           </>
         )}
         {creating && (
@@ -288,6 +318,7 @@ export function Admin() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<AdminUser | null>(null)
   const [resetting, setResetting] = useState<AdminUser | null>(null)
+  const [departments, setDepartments] = useState<Department[]>([])
 
   const reloadUsers = useCallback(() => {
     api<{ items: AdminUser[] }>('/admin/users').then((d) => setUsers(d.items)).catch(() => setUsers([]))
@@ -305,7 +336,8 @@ export function Admin() {
       api<{ items: AdminUser[] }>('/admin/users').then((d) => setUsers(d.items)).catch(() => setUsers([])),
       api<{ items: AdminRole[] }>('/admin/roles').then((d) => setRoles(d.items)).catch(() => setRoles([])),
       api<{ items: AuditLog[] }>('/admin/audit-logs').then((d) => setLogs(d.items)).catch(() => setLogs([])),
-      api<{ items: Setting[] }>('/admin/settings').then((d) => setSettings(d.items)).catch(() => setSettings([]))
+      api<{ items: Setting[] }>('/admin/settings').then((d) => setSettings(d.items)).catch(() => setSettings([])),
+      api<MetaResponse>('/meta').then((d) => setDepartments(d.filters.departments)).catch(() => setDepartments([]))
     ]
     void Promise.all(loaders).finally(() => setLoading(false))
   }, [])
@@ -323,6 +355,7 @@ export function Admin() {
 
       <UserDialogs
         roles={roles}
+        departments={departments}
         creating={creating}
         editing={editing}
         resetting={resetting}
@@ -367,6 +400,7 @@ export function Admin() {
                   <th>{t('admin.username')}</th>
                   <th>{t('admin.fullName')}</th>
                   <th>{t('admin.role')}</th>
+                  <th>{t('admin.department')}</th>
                   <th>{t('admin.status')}</th>
                   <th>{t('admin.lastLogin')}</th>
                   {canManageUsers && <th className="text-right">{t('admin.action')}</th>}
@@ -383,6 +417,11 @@ export function Admin() {
                       )}
                     </td>
                     <td>{language === 'zh' ? user.roleNameZh : user.roleNameVi}</td>
+                    <td className="text-xs">
+                      {user.departmentId
+                        ? (language === 'zh' ? user.departmentNameZh : user.departmentNameVi) ?? '#' + user.departmentId
+                        : <span className="text-slate-400">{t('admin.allDepartments')}</span>}
+                    </td>
                     <td>
                       <span className={user.isActive ? 'text-emerald-600' : 'text-slate-400'}>
                         {user.isActive ? t('admin.active') : t('admin.inactive')}

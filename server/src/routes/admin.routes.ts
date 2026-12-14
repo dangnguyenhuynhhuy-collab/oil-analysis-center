@@ -20,8 +20,9 @@ router.get(
     const rows = await db.query(
       [
         'SELECT u.id, u.username, u.full_name, u.email, u.language, u.is_active, u.is_demo, u.must_change_password, u.last_login_at,',
-        '  u.created_at, r.code AS role_code, r.name_vi AS role_name_vi, r.name_zh AS role_name_zh',
-        'FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.id'
+        '  u.created_at, r.code AS role_code, r.name_vi AS role_name_vi, r.name_zh AS role_name_zh,',
+        '  u.department_id, d.name_vi AS department_name_vi, d.name_zh AS department_name_zh',
+        'FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN departments d ON d.id = u.department_id ORDER BY u.id'
       ].join('\n')
     )
     res.json({
@@ -38,13 +39,27 @@ router.get(
         createdAt: row.created_at,
         roleCode: String(row.role_code),
         roleNameVi: String(row.role_name_vi),
-        roleNameZh: String(row.role_name_zh)
+        roleNameZh: String(row.role_name_zh),
+        departmentId: row.department_id === null || row.department_id === undefined ? null : Number(row.department_id),
+        departmentNameVi: row.department_name_vi ?? null,
+        departmentNameZh: row.department_name_zh ?? null
       }))
     })
   })
 )
 
 const roleCodes = Object.keys(ROLE_META) as [string, ...string[]]
+
+/** null = no department (all areas). Returns false when the id does not exist. */
+async function departmentExists(id: number | null | undefined): Promise<boolean> {
+  if (id === null || id === undefined) return true
+  const rows = await db.query('SELECT id FROM departments WHERE id = $1', [id])
+  return rows.length > 0
+}
+
+const departmentIdSchema = z.number().int().positive().nullable().optional()
+
+const INVALID_DEPARTMENT = { error: 'INVALID_DEPARTMENT', message: 'Phòng ban không hợp lệ / 部门无效' }
 
 async function roleIdOf(code: string): Promise<number | null> {
   const rows = await db.query('SELECT id FROM roles WHERE code = $1', [code])
@@ -62,6 +77,7 @@ const createUserSchema = z.object({
   email: z.string().trim().email().max(128).nullable().optional(),
   roleCode: z.enum(roleCodes),
   language: z.enum(['vi', 'zh']).default('vi'),
+  departmentId: departmentIdSchema,
   password: z.string().min(1).max(256)
 })
 
@@ -86,16 +102,20 @@ router.post(
       res.status(400).json({ error: 'INVALID_ROLE', message: 'Vai trò không hợp lệ / 角色无效' })
       return
     }
+    if (!(await departmentExists(body.departmentId))) {
+      res.status(400).json(INVALID_DEPARTMENT)
+      return
+    }
     const rows = await db.query(
-      'INSERT INTO users (username, password_hash, full_name, email, role_id, language, is_active, is_demo, must_change_password) VALUES ($1,$2,$3,$4,$5,$6,TRUE,FALSE,TRUE) RETURNING id',
-      [body.username, await hashPasswordAsync(body.password), body.fullName, body.email ?? null, roleId, body.language]
+      'INSERT INTO users (username, password_hash, full_name, email, role_id, language, department_id, is_active, is_demo, must_change_password) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE,FALSE,TRUE) RETURNING id',
+      [body.username, await hashPasswordAsync(body.password), body.fullName, body.email ?? null, roleId, body.language, body.departmentId ?? null]
     )
     const id = Number(rows[0].id)
     await writeAudit({
       entityType: 'user',
       entityId: id,
       action: 'CREATE_USER',
-      newValue: body.username + ' (' + body.roleCode + ')',
+      newValue: body.username + ' (' + body.roleCode + (body.departmentId ? ', department #' + body.departmentId : '') + ')',
       userId: req.user!.id,
       userName: req.user!.username,
       ipAddress: clientIp(req)
@@ -108,6 +128,7 @@ const updateUserSchema = z.object({
   fullName: z.string().trim().min(1).max(128).optional(),
   email: z.string().trim().email().max(128).nullable().optional(),
   roleCode: z.enum(roleCodes).optional(),
+  departmentId: departmentIdSchema,
   isActive: z.boolean().optional()
 })
 
@@ -122,7 +143,7 @@ router.patch(
     }
     const body = updateUserSchema.parse(req.body)
     const rows = await db.query(
-      'SELECT u.id, u.username, u.full_name, u.email, u.is_active, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1',
+      'SELECT u.id, u.username, u.full_name, u.email, u.is_active, u.department_id, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1',
       [id]
     )
     const target = rows[0]
@@ -178,6 +199,16 @@ router.patch(
       params.push(roleId)
       sets.push('role_id = $' + params.length)
       changes.push('role: ' + target.role_code + ' -> ' + body.roleCode)
+    }
+    const currentDepartment = target.department_id === null || target.department_id === undefined ? null : Number(target.department_id)
+    if (body.departmentId !== undefined && body.departmentId !== currentDepartment) {
+      if (!(await departmentExists(body.departmentId))) {
+        res.status(400).json(INVALID_DEPARTMENT)
+        return
+      }
+      params.push(body.departmentId)
+      sets.push('department_id = $' + params.length)
+      changes.push('department: ' + (currentDepartment ?? '-') + ' -> ' + (body.departmentId ?? '-'))
     }
     if (body.isActive !== undefined && body.isActive !== Boolean(target.is_active)) {
       params.push(body.isActive)

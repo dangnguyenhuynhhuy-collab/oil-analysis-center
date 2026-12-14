@@ -44,7 +44,8 @@ async function bootstrap(): Promise<void> {
   })
 
   app.use('/api/auth', authRoutes)
-  app.use('/api/meta', metaRoutes)
+  // lists users, equipment and departments: never public
+  app.use('/api/meta', requireAuth, requireCsrf, metaRoutes)
 
   // everything below requires an authenticated session
   app.use('/api/dashboard', requireAuth, requireCsrf, dashboardRoutes)
