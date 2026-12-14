@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+*.log
+server/.pglite/
+server/data/
+server/backups/
+web/dist/
+.DS_Store

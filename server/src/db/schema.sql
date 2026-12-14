@@ -1,0 +1,391 @@
+-- =====================================================================
+-- OIL ANALYSIS CENTER / 工业油品检测与分析管理系统
+-- PostgreSQL schema (compatible with PGlite embedded PostgreSQL and
+-- production PostgreSQL 13+). All identifiers lowercase, snake_case.
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS roles (
+  id            SERIAL PRIMARY KEY,
+  code          TEXT NOT NULL UNIQUE,
+  name_vi       TEXT NOT NULL,
+  name_zh       TEXT NOT NULL,
+  description   TEXT,
+  permissions   JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id            SERIAL PRIMARY KEY,
+  username      TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  full_name     TEXT NOT NULL,
+  email         TEXT,
+  phone         TEXT,
+  role_id       INTEGER NOT NULL REFERENCES roles(id),
+  factory_id    INTEGER,
+  department_id INTEGER,
+  language      TEXT NOT NULL DEFAULT 'vi',
+  is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+  is_demo       BOOLEAN NOT NULL DEFAULT FALSE,
+  last_login_at TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id           TEXT PRIMARY KEY,
+  token_hash   TEXT NOT NULL UNIQUE,
+  csrf_token   TEXT NOT NULL,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ip_address   TEXT,
+  user_agent   TEXT,
+  expires_at   TIMESTAMPTZ NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS factories (
+  id          SERIAL PRIMARY KEY,
+  code        TEXT NOT NULL UNIQUE,
+  name_vi     TEXT NOT NULL,
+  name_zh     TEXT NOT NULL,
+  address     TEXT,
+  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+  id          SERIAL PRIMARY KEY,
+  code        TEXT NOT NULL UNIQUE,
+  name_vi     TEXT NOT NULL,
+  name_zh     TEXT NOT NULL,
+  factory_id  INTEGER NOT NULL REFERENCES factories(id) ON DELETE CASCADE,
+  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS production_lines (
+  id            SERIAL PRIMARY KEY,
+  code          TEXT NOT NULL UNIQUE,
+  name_vi       TEXT NOT NULL,
+  name_zh       TEXT NOT NULL,
+  department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS equipment (
+  id                   SERIAL PRIMARY KEY,
+  code                 TEXT NOT NULL UNIQUE,
+  name_vi              TEXT NOT NULL,
+  name_zh              TEXT NOT NULL,
+  factory_id           INTEGER NOT NULL REFERENCES factories(id),
+  department_id        INTEGER NOT NULL REFERENCES departments(id),
+  line_id              INTEGER REFERENCES production_lines(id),
+  equipment_type       TEXT,
+  oil_master_id        INTEGER,
+  lubrication_point    TEXT,
+  oil_capacity_l       NUMERIC(12,2),
+  oil_change_date      DATE,
+  last_sampling_date   DATE,
+  next_sampling_date   DATE,
+  status               TEXT NOT NULL DEFAULT 'ACTIVE',
+  manufacturer         TEXT,
+  serial_no            TEXT,
+  is_demo              BOOLEAN NOT NULL DEFAULT FALSE,
+  notes                TEXT,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_equipment_factory ON equipment(factory_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_department ON equipment(department_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_line ON equipment(line_id);
+
+CREATE TABLE IF NOT EXISTS sampling_points (
+  id            SERIAL PRIMARY KEY,
+  code          TEXT NOT NULL UNIQUE,
+  name_vi       TEXT NOT NULL,
+  name_zh       TEXT NOT NULL,
+  equipment_id  INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+  location      TEXT,
+  position      TEXT,
+  is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sampling_points_equipment ON sampling_points(equipment_id);
+
+CREATE TABLE IF NOT EXISTS oil_master (
+  id                   SERIAL PRIMARY KEY,
+  code                 TEXT NOT NULL UNIQUE,
+  name_vi              TEXT NOT NULL,
+  name_zh              TEXT NOT NULL,
+  brand                TEXT,
+  oil_type             TEXT NOT NULL,
+  iso_vg               TEXT,
+  viscosity_grade      TEXT,
+  manufacturer         TEXT,
+  applicable_equipment TEXT,
+  department_id        INTEGER REFERENCES departments(id),
+  standard_viscosity   NUMERIC(12,3),
+  reference_temperature NUMERIC(6,2),
+  water_limit          NUMERIC(12,4),
+  nas_limit            INTEGER,
+  tan_limit            NUMERIC(10,3),
+  other_parameters     JSONB NOT NULL DEFAULT '{}'::jsonb,
+  notes                TEXT,
+  is_demo              BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_oil_master_type ON oil_master(oil_type);
+
+CREATE TABLE IF NOT EXISTS oil_standards (
+  id                 SERIAL PRIMARY KEY,
+  oil_master_id      INTEGER NOT NULL REFERENCES oil_master(id) ON DELETE CASCADE,
+  parameter_code     TEXT NOT NULL,
+  parameter_name_vi  TEXT NOT NULL,
+  parameter_name_zh  TEXT NOT NULL,
+  unit               TEXT,
+  limit_type         TEXT NOT NULL DEFAULT 'RANGE',
+  limit_min          NUMERIC(16,4),
+  limit_max          NUMERIC(16,4),
+  warn_min           NUMERIC(16,4),
+  warn_max           NUMERIC(16,4),
+  crit_min           NUMERIC(16,4),
+  crit_max           NUMERIC(16,4),
+  test_method        TEXT,
+  is_active          BOOLEAN NOT NULL DEFAULT TRUE,
+  approved_by        INTEGER REFERENCES users(id),
+  approved_at        TIMESTAMPTZ,
+  notes              TEXT,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_oil_standard UNIQUE (oil_master_id, parameter_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_oil_standards_oil ON oil_standards(oil_master_id);
+
+CREATE TABLE IF NOT EXISTS test_plans (
+  id                  SERIAL PRIMARY KEY,
+  plan_code           TEXT NOT NULL UNIQUE,
+  period_type         TEXT NOT NULL DEFAULT 'MONTHLY',
+  period_start        DATE,
+  period_end          DATE,
+  sampling_date       DATE,
+  factory_id          INTEGER NOT NULL REFERENCES factories(id),
+  department_id       INTEGER NOT NULL REFERENCES departments(id),
+  equipment_id        INTEGER NOT NULL REFERENCES equipment(id),
+  oil_master_id       INTEGER NOT NULL REFERENCES oil_master(id),
+  sampling_point_id   INTEGER REFERENCES sampling_points(id),
+  responsible_user_id INTEGER REFERENCES users(id),
+  planned_test_date   DATE,
+  actual_sampling_date DATE,
+  status              TEXT NOT NULL DEFAULT 'PLANNED',
+  is_demo             BOOLEAN NOT NULL DEFAULT FALSE,
+  notes               TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_test_plans_status ON test_plans(status);
+CREATE INDEX IF NOT EXISTS idx_test_plans_equipment ON test_plans(equipment_id);
+CREATE INDEX IF NOT EXISTS idx_test_plans_date ON test_plans(sampling_date);
+
+CREATE TABLE IF NOT EXISTS oil_samples (
+  id                   SERIAL PRIMARY KEY,
+  sample_code          TEXT NOT NULL UNIQUE,
+  test_plan_id         INTEGER REFERENCES test_plans(id),
+  sampling_date        DATE NOT NULL,
+  equipment_id         INTEGER NOT NULL REFERENCES equipment(id),
+  sampling_point_id    INTEGER REFERENCES sampling_points(id),
+  oil_master_id        INTEGER NOT NULL REFERENCES oil_master(id),
+  oil_brand            TEXT,
+  oil_type             TEXT,
+  operating_hours      NUMERIC(12,1),
+  oil_replacement_date DATE,
+  sampling_person      TEXT,
+  laboratory           TEXT,
+  submission_date      DATE,
+  status               TEXT NOT NULL DEFAULT 'REGISTERED',
+  is_demo              BOOLEAN NOT NULL DEFAULT FALSE,
+  notes                TEXT,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_samples_equipment ON oil_samples(equipment_id);
+CREATE INDEX IF NOT EXISTS idx_samples_date ON oil_samples(sampling_date);
+CREATE INDEX IF NOT EXISTS idx_samples_status ON oil_samples(status);
+
+CREATE TABLE IF NOT EXISTS laboratory_results (
+  id                    SERIAL PRIMARY KEY,
+  sample_id             INTEGER NOT NULL REFERENCES oil_samples(id) ON DELETE CASCADE,
+  test_date             DATE,
+  parameter_code        TEXT NOT NULL,
+  parameter_name_vi     TEXT NOT NULL,
+  parameter_name_zh     TEXT NOT NULL,
+  test_value            NUMERIC(16,4),
+  unit                  TEXT,
+  standard_id           INTEGER REFERENCES oil_standards(id),
+  standard_lower_limit  NUMERIC(16,4),
+  standard_upper_limit  NUMERIC(16,4),
+  laboratory            TEXT,
+  report_no             TEXT,
+  remarks               TEXT,
+  entered_by            INTEGER REFERENCES users(id),
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_results_sample ON laboratory_results(sample_id);
+CREATE INDEX IF NOT EXISTS idx_results_parameter ON laboratory_results(parameter_code);
+CREATE INDEX IF NOT EXISTS idx_results_test_date ON laboratory_results(test_date);
+
+CREATE TABLE IF NOT EXISTS result_revisions (
+  id          SERIAL PRIMARY KEY,
+  result_id   INTEGER NOT NULL REFERENCES laboratory_results(id) ON DELETE CASCADE,
+  old_value   NUMERIC(16,4),
+  new_value   NUMERIC(16,4),
+  old_remark  TEXT,
+  new_remark  TEXT,
+  changed_by  INTEGER REFERENCES users(id),
+  changed_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  note        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS abnormality_records (
+  id                    SERIAL PRIMARY KEY,
+  code                  TEXT NOT NULL UNIQUE,
+  sample_id             INTEGER NOT NULL REFERENCES oil_samples(id) ON DELETE CASCADE,
+  equipment_id          INTEGER NOT NULL REFERENCES equipment(id),
+  parameter_code        TEXT NOT NULL,
+  abnormal_value        NUMERIC(16,4),
+  reference_standard    TEXT,
+  severity              TEXT NOT NULL DEFAULT 'ORANGE',
+  description_vi        TEXT,
+  description_zh        TEXT,
+  possible_cause        TEXT,
+  possible_cause_zh     TEXT,
+  recommended_inspection TEXT,
+  recommended_inspection_zh TEXT,
+  responsible_user_id   INTEGER REFERENCES users(id),
+  planned_completion_date DATE,
+  actual_completion_date DATE,
+  verification_result    TEXT,
+  closed_reason          TEXT,
+  status                TEXT NOT NULL DEFAULT 'OPEN',
+  is_demo               BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_abnormality_status ON abnormality_records(status);
+CREATE INDEX IF NOT EXISTS idx_abnormality_equipment ON abnormality_records(equipment_id);
+
+CREATE TABLE IF NOT EXISTS corrective_actions (
+  id                   SERIAL PRIMARY KEY,
+  abnormality_id       INTEGER NOT NULL REFERENCES abnormality_records(id) ON DELETE CASCADE,
+  action_vi            TEXT NOT NULL,
+  action_zh            TEXT,
+  responsible_user_id  INTEGER REFERENCES users(id),
+  planned_date         DATE,
+  completed_date       DATE,
+  result_note          TEXT,
+  status               TEXT NOT NULL DEFAULT 'PLANNED',
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id          SERIAL PRIMARY KEY,
+  entity_type TEXT NOT NULL,
+  entity_id   INTEGER NOT NULL,
+  file_name   TEXT NOT NULL,
+  file_path   TEXT NOT NULL,
+  mime_type   TEXT,
+  size_bytes  BIGINT,
+  uploaded_by INTEGER REFERENCES users(id),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_attachments_entity ON attachments(entity_type, entity_id);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id          SERIAL PRIMARY KEY,
+  entity_type TEXT,
+  entity_id   TEXT,
+  action      TEXT NOT NULL,
+  field_name  TEXT,
+  old_value   TEXT,
+  new_value   TEXT,
+  user_id     INTEGER REFERENCES users(id),
+  user_name   TEXT,
+  ip_address  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+
+CREATE TABLE IF NOT EXISTS ai_analysis_history (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id),
+  question    TEXT NOT NULL,
+  answer      TEXT NOT NULL,
+  language    TEXT NOT NULL DEFAULT 'vi',
+  context     JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_created ON ai_analysis_history(created_at);
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  id          SERIAL PRIMARY KEY,
+  key         TEXT NOT NULL UNIQUE,
+  value       JSONB NOT NULL,
+  description TEXT,
+  updated_by  INTEGER REFERENCES users(id),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+-- 19. import_batches - 导入批次 (Excel import staging)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS import_batches (
+  id            SERIAL PRIMARY KEY,
+  batch_id      TEXT NOT NULL UNIQUE,
+  entity_type   TEXT NOT NULL,
+  file_name     TEXT,
+  total_rows    INTEGER NOT NULL DEFAULT 0,
+  valid_rows    INTEGER NOT NULL DEFAULT 0,
+  error_rows    INTEGER NOT NULL DEFAULT 0,
+  duplicate_rows INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL DEFAULT 'PREVIEW',
+  created_by    INTEGER REFERENCES users(id),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  committed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+-- 20. import_staging - 导入明细 (row level validation results)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS import_staging (
+  id           SERIAL PRIMARY KEY,
+  batch_id     TEXT NOT NULL REFERENCES import_batches(batch_id) ON DELETE CASCADE,
+  row_index    INTEGER NOT NULL,
+  payload      JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status       TEXT NOT NULL DEFAULT 'VALID',
+  errors       JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_import_staging_batch ON import_staging(batch_id);

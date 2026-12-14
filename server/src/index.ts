@@ -1,0 +1,94 @@
+import express from 'express'
+import cookieParser from 'cookie-parser'
+import cors from 'cors'
+import fs from 'node:fs'
+import path from 'node:path'
+import { config } from './config.js'
+import { db } from './db/index.js'
+import { runMigration, ensureBootstrapAdmin, ensureRoles } from './db/migrate.js'
+import { runSeed } from './db/seed.js'
+import { requireAuth, requireCsrf } from './middleware/auth.js'
+import { errorHandler, notFound } from './middleware/error.js'
+import authRoutes from './routes/auth.routes.js'
+import metaRoutes from './routes/meta.routes.js'
+import dashboardRoutes from './routes/dashboard.routes.js'
+import masterDataRoutes from './routes/masterdata.routes.js'
+import importExportRoutes from './routes/importexport.routes.js'
+import adminRoutes from './routes/admin.routes.js'
+import testPlanRoutes from './routes/testplan.routes.js'
+import sampleRoutes from './routes/sample.routes.js'
+import resultRoutes from './routes/result.routes.js'
+import analysisRoutes from './routes/analysis.routes.js'
+import abnormalityRoutes from './routes/abnormality.routes.js'
+import trendRoutes from './routes/trend.routes.js'
+
+async function bootstrap(): Promise<void> {
+  const app = express()
+
+  app.set('trust proxy', 1)
+  app.use(express.json({ limit: '8mb' }))
+  app.use(express.urlencoded({ extended: true }))
+  app.use(cookieParser())
+  app.use(
+    cors({
+      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      credentials: true
+    })
+  )
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'oil-analysis-center', time: new Date().toISOString() })
+  })
+
+  app.use('/api/auth', authRoutes)
+  app.use('/api/meta', metaRoutes)
+
+  // everything below requires an authenticated session
+  app.use('/api/dashboard', requireAuth, requireCsrf, dashboardRoutes)
+  app.use('/api/master-data', requireAuth, requireCsrf, masterDataRoutes)
+  app.use('/api/master-data', requireAuth, requireCsrf, importExportRoutes)
+  app.use('/api/admin', requireAuth, requireCsrf, adminRoutes)
+  app.use('/api/test-plans', requireAuth, requireCsrf, testPlanRoutes)
+  app.use('/api/samples', requireAuth, requireCsrf, sampleRoutes)
+  app.use('/api/results', requireAuth, requireCsrf, resultRoutes)
+  app.use('/api/analysis', requireAuth, requireCsrf, analysisRoutes)
+  app.use('/api/abnormalities', requireAuth, requireCsrf, abnormalityRoutes)
+  app.use('/api/trends', requireAuth, requireCsrf, trendRoutes)
+
+  app.use('/api', notFound)
+
+  // serve the built SPA when it exists (production single-port deployment)
+  if (fs.existsSync(path.join(config.web.distDir, 'index.html'))) {
+    app.use(express.static(config.web.distDir))
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api')) {
+        next()
+        return
+      }
+      res.sendFile(path.join(config.web.distDir, 'index.html'))
+    })
+  }
+
+  app.use(errorHandler)
+
+  if (config.db.autoMigrate) {
+    await runMigration()
+  } else {
+    await ensureRoles()
+  }
+  if (config.db.autoSeed && config.db.seedDemoData) {
+    await runSeed()
+  }
+  // an empty database always owns a usable administrator
+  await ensureBootstrapAdmin()
+
+  app.listen(config.port, () => {
+    console.log('[server] OIL ANALYSIS CENTER API listening on http://localhost:' + config.port)
+    console.log('[server] database: ' + db.engine)
+  })
+}
+
+bootstrap().catch((err) => {
+  console.error('[server] fatal error during bootstrap', err)
+  process.exit(1)
+})
