@@ -11,7 +11,8 @@ const TABLES = [
   'roles', 'users', 'factories', 'departments', 'production_lines', 'equipment',
   'sampling_points', 'oil_master', 'oil_standards', 'test_plans', 'oil_samples',
   'laboratory_results', 'result_revisions', 'abnormality_records', 'corrective_actions',
-  'attachments', 'audit_logs', 'ai_analysis_history', 'system_settings'
+  'attachments', 'audit_logs', 'ai_analysis_history', 'system_settings',
+  'vibration_points', 'vibration_readings', 'thermal_readings', 'thermal_limits'
 ]
 
 /**

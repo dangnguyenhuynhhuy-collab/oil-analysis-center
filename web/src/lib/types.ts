@@ -518,13 +518,19 @@ export type AbnormalityStatus =
 
 export type CorrectiveActionStatus = 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 
+export type AbnormalitySource = 'OIL' | 'VIBRATION' | 'THERMAL'
+
 export type AbnormalityItem = {
   id: number
   code: string
-  sampleId: number
+  sourceType: AbnormalitySource
+  vibrationPointId: number | null
+  pointPosition: string | null
+  pointComponent: string | null
+  sampleId: number | null
   sampleCode: string
   samplingDate: string | null
-  equipmentId: number
+  equipmentId: number | null
   equipmentCode: string
   equipmentNameVi: string
   equipmentNameZh: string
@@ -566,6 +572,7 @@ export type AbnormalitySummary = {
   pendingVerification: number
   closed: number
   criticalOpen: number
+  bySource?: Record<AbnormalitySource, number>
 }
 
 export type CorrectiveAction = {
@@ -602,12 +609,20 @@ export type AbnormalityDetail = {
 }
 
 export type DetectedAbnormality = {
-  resultId: number
-  sampleId: number
+  key: string
+  sourceType: AbnormalitySource
+  resultId: number | null
+  sampleId: number | null
   sampleCode: string
   samplingDate: string | null
   testDate: string | null
-  equipmentId: number
+  equipmentId: number | null
+  vibrationPointId?: number
+  reference?: string
+  descriptionVi?: string
+  descriptionZh?: string
+  recommendedInspection?: string | null
+  recommendedInspectionZh?: string | null
   equipmentCode: string
   equipmentNameVi: string
   equipmentNameZh: string
@@ -682,4 +697,85 @@ export type TrendEquipmentItem = {
   sampleCount: number
   latestDate: string | null
   history: Array<{ sampleCode: string; samplingDate: string | null; value: number | null }>
+}
+
+/* ------------------------- gearbox / hydraulic condition ------------------------- */
+export type ConditionLevel = 'OK' | 'WATCH' | 'WARN' | 'CRIT'
+
+export type ThermalLimit = { component: string; warnC: number; critC: number; confirmed: boolean; updatedAt: string | null }
+
+export type ConditionPoint = {
+  id: number
+  code: string
+  machineCode: string
+  machineVi: string
+  machineZh: string
+  position: string
+  component: string
+  departmentId: number
+  departmentVi: string
+  departmentZh: string
+  equipmentId: number | null
+  equipmentCode: string | null
+  equipmentVi: string | null
+  equipmentZh: string | null
+  vibration: {
+    date: string
+    h: number | null
+    v: number | null
+    a: number | null
+    max: number | null
+    grade: string | null
+    prevMax: number | null
+    changePct: number | null
+    rising: boolean
+    slope: number | null
+    series: { date: string; max: number }[]
+    hint: { direction: string; vi: string; zh: string } | null
+    level: ConditionLevel | null
+  } | null
+  thermal: { id: number; date: string; tempMax: number; tempAmbient: number | null; rise: number | null; level: ConditionLevel | null } | null
+  oil: { sampleCode: string; date: string; status: string; level: ConditionLevel | null } | null
+  level: ConditionLevel | null
+  abnormalSignals: number
+  openAbnormalities: number
+}
+
+export type ConditionResponse = {
+  limits: ThermalLimit[]
+  summary: {
+    points: number
+    gearbox: number
+    hydraulic: number
+    ok: number
+    watch: number
+    warn: number
+    crit: number
+    noData: number
+    multiSignal: number
+    withThermal: number
+    linkedToOil: number
+  }
+  points: ConditionPoint[]
+  sources: string[]
+}
+
+export type ThermalReading = { id: number; date: string; tempMax: number; tempAmbient: number | null; note: string | null; imageId: number | null }
+
+export type VibrationPointDetail = {
+  code: string
+  machineCode: string
+  machineVi: string
+  machineZh: string
+  position: string
+  component: string
+  departmentVi: string
+  departmentZh: string
+  equipmentCode: string | null
+  equipmentVi: string | null
+  equipmentZh: string | null
+  readings: { date: string; h: number | null; v: number | null; a: number | null; max: number | null; grade: string; source: string | null }[]
+  oilSamples: { sampleCode: string; date: string; status: string }[]
+  thermal: ThermalReading[]
+  thermalLimit: ThermalLimit | null
 }

@@ -19,8 +19,8 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   }
   // a route can show its own bilingual message to the user by setting expose: true
   const e = err as { status?: number; expose?: boolean; message?: string; code?: string } | null
-  if (e?.expose && e.status === 400 && e.message) {
-    res.status(400).json({ error: 'BAD_REQUEST', message: e.message })
+  if (e?.expose && (e.status === 400 || e.status === 404 || e.status === 409) && e.message) {
+    res.status(e.status).json({ error: e.status === 404 ? 'NOT_FOUND' : e.status === 409 ? 'CONFLICT' : 'BAD_REQUEST', message: e.message })
     return
   }
   if (e?.code === 'LIMIT_FILE_SIZE') {

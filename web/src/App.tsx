@@ -14,6 +14,8 @@ import { Analysis } from './pages/Analysis'
 import { Abnormality } from './pages/Abnormality'
 import { Trend } from './pages/Trend'
 import { Vibration } from './pages/Vibration'
+import { Condition } from './pages/Condition'
+import { Thermal } from './pages/Thermal'
 import { Admin } from './pages/Admin'
 import { Reports } from './pages/Reports'
 import { MODULES } from './config/modules'
@@ -75,6 +77,8 @@ export default function App() {
         <Route path="/abnormality" element={<PermissionRoute path="/abnormality"><Abnormality /></PermissionRoute>} />
         <Route path="/trend" element={<PermissionRoute path="/trend"><Trend /></PermissionRoute>} />
         <Route path="/vibration" element={<PermissionRoute path="/vibration"><Vibration /></PermissionRoute>} />
+        <Route path="/thermal" element={<PermissionRoute path="/thermal"><Thermal /></PermissionRoute>} />
+        <Route path="/condition" element={<PermissionRoute path="/condition"><Condition /></PermissionRoute>} />
         <Route path="/reports" element={<PermissionRoute path="/reports"><Reports /></PermissionRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

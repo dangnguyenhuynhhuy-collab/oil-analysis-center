@@ -37,6 +37,16 @@ export const MODULE_SCOPES: Record<string, ScopeItem[]> = {
     { vi: 'Xếp cấp A/B/C/D theo tiêu chuẩn 振动烈度', zh: '按振动烈度标准判定 A/B/C/D 等级' },
     { vi: 'Đối chiếu với kết quả dầu của cùng hộp số / trạm thủy lực', zh: '与同一减速机 / 液压站的油品结果对照' }
   ],
+  '/thermal': [
+    { vi: 'Nhiệt độ ảnh nhiệt tại điểm lấy mẫu dầu của hộp số và trạm thủy lực', zh: '减速机与液压站油品取样点的热成像温度' },
+    { vi: 'Nhập nhiệt độ max, nhiệt độ môi trường và ảnh nhiệt', zh: '录入最高温度、环境温度及热成像图片' },
+    { vi: 'Ngưỡng cảnh báo / nguy hiểm theo bộ phận, tạo phiếu bất thường', zh: '按部位设定警告 / 危险阈值，生成异常记录' }
+  ],
+  '/condition': [
+    { vi: 'Tình trạng hộp số giảm tốc và trạm thủy lực theo rung động, ảnh nhiệt và dầu', zh: '按振动、热成像与油品评估减速机和液压站状态' },
+    { vi: 'Nhập nhiệt độ ảnh nhiệt kèm ảnh tại điểm lấy mẫu dầu', zh: '在油品取样点录入热成像温度及图片' },
+    { vi: 'Tạo phiếu bất thường từ rung động / nhiệt độ', zh: '由振动 / 温度生成异常记录' }
+  ],
   '/reports': [
     { vi: 'Báo cáo tuần, tháng, quý, năm, bất thường, kế hoạch, so sánh phân xưởng', zh: '周报、月报、季报、年报、异常报表、计划报表、车间对比报表' },
     { vi: 'Xuất Excel (.xlsx), PDF, CSV và in trực tiếp', zh: '导出 Excel (.xlsx)、PDF、CSV 并支持直接打印' },

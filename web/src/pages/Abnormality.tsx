@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, apiUpload, buildQuery } from '../lib/api'
 import type {
+  AbnormalitySource,
   AbnormalityDetail,
   AbnormalityItem,
   AbnormalityStatus,
@@ -77,8 +78,33 @@ const EMPTY_FORM: FormState = {
   plannedCompletionDate: ''
 }
 
+const SOURCE_LABEL: Record<AbnormalitySource, { vi: string; zh: string }> = {
+  OIL: { vi: 'Dầu', zh: '油品' },
+  VIBRATION: { vi: 'Rung động', zh: '振动' },
+  THERMAL: { vi: 'Ảnh nhiệt', zh: '热成像' }
+}
+const SOURCE_STYLE: Record<AbnormalitySource, string> = {
+  OIL: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  VIBRATION: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  THERMAL: 'bg-rose-50 text-rose-700 ring-rose-600/20'
+}
+const CONDITION_PARAM: Record<string, { vi: string; zh: string; unit: string }> = {
+  VIB_VELOCITY: { vi: 'Vận tốc rung', zh: '振动速度', unit: ' mm/s' },
+  VIB_RISE: { vi: 'Rung tăng mạnh', zh: '振动骤升', unit: ' mm/s' },
+  THERMAL_TEMP: { vi: 'Nhiệt độ ảnh nhiệt', zh: '热成像温度', unit: ' °C' }
+}
+const unitOf = (code: string): string => CONDITION_PARAM[code]?.unit ?? ''
+
+function SourceBadge({ source, label }: { source: AbnormalitySource; label: string }) {
+  return (
+    <span className={'mb-0.5 inline-flex rounded px-1.5 py-px text-[10px] font-semibold ring-1 ring-inset ' + SOURCE_STYLE[source]}>{label}</span>
+  )
+}
+
 export function Abnormality() {
   const { t, language } = useI18n()
+  const L = (vi: string, zh: string) => (language === 'zh' ? zh : vi)
+  const paramLabel = (code: string) => (CONDITION_PARAM[code] ? L(CONDITION_PARAM[code].vi, CONDITION_PARAM[code].zh) : code)
   const tr = (key: string) => t(key as TranslationKey)
   const { can } = useAuth()
   const { notify } = useToast()
@@ -98,6 +124,7 @@ export function Abnormality() {
   const [samples, setSamples] = useState<SampleItem[]>([])
 
   const [status, setStatus] = useState('')
+  const [sourceType, setSourceType] = useState(() => new URLSearchParams(window.location.search).get('source') ?? '')
   const [severity, setSeverity] = useState('')
   const [equipmentId, setEquipmentId] = useState('')
   const [from, setFrom] = useState('')
@@ -151,6 +178,7 @@ export function Abnormality() {
         '/abnormalities' +
           buildQuery({
             status: status || undefined,
+            sourceType: sourceType || undefined,
             severity: severity || undefined,
             equipmentId: equipmentId || undefined,
             from: from || undefined,
@@ -165,7 +193,7 @@ export function Abnormality() {
     } finally {
       setLoading(false)
     }
-  }, [status, severity, equipmentId, from, to, query])
+  }, [status, severity, equipmentId, from, to, query, sourceType])
 
   useEffect(() => {
     void load()
@@ -248,20 +276,24 @@ export function Abnormality() {
       await api('/abnormalities', {
         method: 'POST',
         body: {
+          sourceType: item.sourceType,
           sampleId: item.sampleId,
+          vibrationPointId: item.vibrationPointId ?? null,
+          measuredDate: item.sourceType === 'OIL' ? null : item.testDate,
           parameterCode: item.parameterCode,
           abnormalValue: item.testValue,
           referenceStandard:
-            item.limitMin === null && item.limitMax === null
+            item.reference ??
+            (item.limitMin === null && item.limitMax === null
               ? null
-              : formatNumber(item.limitMin, 4) + ' ~ ' + formatNumber(item.limitMax, 4),
+              : formatNumber(item.limitMin, 4) + ' ~ ' + formatNumber(item.limitMax, 4)),
           severity: item.severity,
-          descriptionVi: 'Gia tri vuot gioi han cho phep',
-          descriptionZh: '结果超出允许范围',
+          descriptionVi: item.descriptionVi ?? 'Giá trị vượt giới hạn cho phép',
+          descriptionZh: item.descriptionZh ?? '结果超出允许范围',
           possibleCause: null,
           possibleCauseZh: null,
-          recommendedInspection: null,
-          recommendedInspectionZh: null,
+          recommendedInspection: item.recommendedInspection ?? null,
+          recommendedInspectionZh: item.recommendedInspectionZh ?? null,
           responsibleUserId: null,
           plannedCompletionDate: null,
           actualCompletionDate: null,
@@ -468,7 +500,19 @@ export function Abnormality() {
       </div>
 
       <div className="card mb-4 p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+          <div>
+            <label className="label-base" htmlFor="abn-source">{L('Nguồn phát hiện', '发现来源')}</label>
+            <select id="abn-source" className="input-base" value={sourceType} onChange={(e) => setSourceType(e.target.value)}>
+              <option value="">{t('common.all')}</option>
+              {(['OIL', 'VIBRATION', 'THERMAL'] as const).map((src) => (
+                <option key={src} value={src}>
+                  {L(SOURCE_LABEL[src].vi, SOURCE_LABEL[src].zh)}
+                  {summary.bySource ? ' (' + summary.bySource[src] + ')' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
           <div>
             <label className="label-base" htmlFor="abn-status">{t('abnormal.status')}</label>
             <select id="abn-status" className="input-base" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -543,6 +587,7 @@ export function Abnormality() {
                   <tr key={item.id} data-testid="abnormality-row">
                     <td className="truncate font-mono text-[11px] font-semibold text-navy-900">{item.code}</td>
                     <td className="text-xs">
+                      <SourceBadge source={item.sourceType} label={L(SOURCE_LABEL[item.sourceType].vi, SOURCE_LABEL[item.sourceType].zh)} />
                       <span className="block truncate font-medium text-navy-900">{item.sampleCode}</span>
                       <span className="block text-[10px] text-slate-400">{formatDate(item.samplingDate)}</span>
                     </td>
@@ -552,9 +597,9 @@ export function Abnormality() {
                         {language === 'zh' ? item.equipmentNameZh : item.equipmentNameVi}
                       </span>
                     </td>
-                    <td className="truncate font-mono text-[11px] text-slate-600">{item.parameterCode}</td>
+                    <td className="truncate font-mono text-[11px] text-slate-600" title={paramLabel(item.parameterCode)}>{paramLabel(item.parameterCode)}</td>
                     <td className="tabular-nums text-xs">
-                      <span className="font-medium text-navy-900">{formatNumber(item.abnormalValue, 4)}</span>
+                      <span className="font-medium text-navy-900">{formatNumber(item.abnormalValue, item.sourceType === 'OIL' ? 4 : 2)}{unitOf(item.parameterCode)}</span>
                       {item.referenceStandard ? (
                         <span className="block truncate text-[10px] text-slate-400" title={item.referenceStandard}>
                           {item.referenceStandard}
@@ -639,7 +684,8 @@ export function Abnormality() {
             <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs lg:grid-cols-4">
               <div>
                 <p className="text-slate-400">{t('abnormal.parameter')}</p>
-                <p className="font-mono font-medium text-navy-900">{detail.abnormality.parameterCode}</p>
+                <p className="font-mono font-medium text-navy-900">{paramLabel(detail.abnormality.parameterCode)}</p>
+                <SourceBadge source={detail.abnormality.sourceType} label={L(SOURCE_LABEL[detail.abnormality.sourceType].vi, SOURCE_LABEL[detail.abnormality.sourceType].zh)} />
               </div>
               <div>
                 <p className="text-slate-400">{t('abnormal.value')}</p>
@@ -664,7 +710,7 @@ export function Abnormality() {
               <div>
                 <p className="text-slate-400">{t('abnormal.oil')}</p>
                 <p className="font-medium text-navy-900">
-                  {language === 'zh' ? detail.abnormality.oilNameZh : detail.abnormality.oilNameVi}
+                  {(language === 'zh' ? detail.abnormality.oilNameZh : detail.abnormality.oilNameVi) || '—'}
                 </p>
               </div>
               <div>
@@ -1072,18 +1118,24 @@ export function Abnormality() {
               </thead>
               <tbody className="table-body">
                 {detected.map((item) => (
-                  <tr key={item.resultId}>
+                  <tr key={item.key}>
                     <td className="text-xs">
+                      <SourceBadge source={item.sourceType} label={L(SOURCE_LABEL[item.sourceType].vi, SOURCE_LABEL[item.sourceType].zh)} />
                       <span className="font-medium text-navy-900">{item.sampleCode}</span>
                       <span className="ml-1 text-[10px] text-slate-400">{formatDate(item.samplingDate)}</span>
                     </td>
-                    <td className="font-mono text-[11px] text-slate-600">{item.equipmentCode}</td>
-                    <td className="font-mono text-[11px] text-slate-600">{item.parameterCode}</td>
+                    <td className="text-[11px] text-slate-600">
+                      <span className="block font-mono">{item.equipmentCode}</span>
+                      {item.sourceType !== 'OIL' && (
+                        <span className="block text-[10px] text-slate-400">{language === 'zh' ? item.equipmentNameZh : item.equipmentNameVi}</span>
+                      )}
+                    </td>
+                    <td className="font-mono text-[11px] text-slate-600">{paramLabel(item.parameterCode)}</td>
                     <td className="tabular-nums text-xs">
                       {formatNumber(item.testValue, 4)} {item.unit ?? ''}
                     </td>
                     <td className="tabular-nums text-xs text-slate-500">
-                      {formatNumber(item.limitMin, 4) + ' ~ ' + formatNumber(item.limitMax, 4)}
+                      {item.reference ?? formatNumber(item.limitMin, 4) + ' ~ ' + formatNumber(item.limitMax, 4)}
                     </td>
                     <td className="text-xs">{tr('status.' + item.severity)}</td>
                     <td>

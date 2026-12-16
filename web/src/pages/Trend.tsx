@@ -19,6 +19,7 @@ import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { StatCard } from '../components/StatCard'
 import { IconRefresh, IconTrend } from '../components/Icons'
+import { ConditionTrend } from '../components/ConditionTrend'
 
 const DIRECTION_STYLE: Record<string, string> = {
   UP: 'bg-red-50 text-red-700 ring-red-600/20',
@@ -27,7 +28,7 @@ const DIRECTION_STYLE: Record<string, string> = {
   UNKNOWN: 'bg-slate-100 text-slate-600 ring-slate-500/20'
 }
 
-export function Trend() {
+function OilTrend() {
   const { t, language } = useI18n()
   const tr = (key: string) => t(key as TranslationKey)
   const [parameters, setParameters] = useState<TrackedParameter[]>([])
@@ -334,6 +335,31 @@ export function Trend() {
           </div>
         </section>
       )}
+    </div>
+  )
+}
+
+/** Trend analysis: oil parameters, or vibration + thermal of gearboxes / hydraulic stations. */
+export function Trend() {
+  const { language } = useI18n()
+  const L = (vi: string, zh: string) => (language === 'zh' ? zh : vi)
+  const [tab, setTab] = useState<'oil' | 'condition'>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'condition' ? 'condition' : 'oil'
+  )
+  return (
+    <div>
+      <div className="mb-3 inline-flex rounded-lg border border-slate-200 bg-white p-1 text-sm">
+        {([
+          ['oil', L('Chỉ tiêu dầu', '油品指标')],
+          ['condition', L('Rung động & ảnh nhiệt', '振动与热成像')]
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setTab(key)}
+            className={'rounded-md px-3 py-1.5 ' + (tab === key ? 'bg-navy-800 font-medium text-white' : 'text-slate-600 hover:bg-slate-50')}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'oil' ? <OilTrend /> : <ConditionTrend />}
     </div>
   )
 }

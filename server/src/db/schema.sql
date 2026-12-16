@@ -440,3 +440,40 @@ CREATE INDEX IF NOT EXISTS idx_vibration_readings_date ON vibration_readings(mea
 ALTER TABLE vibration_points ADD COLUMN IF NOT EXISTS source_key TEXT;
 ALTER TABLE vibration_points ADD COLUMN IF NOT EXISTS machine_key TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_vibration_points_source_key ON vibration_points(source_key);
+
+-- thermal imaging at the oil sampling points of gearboxes and hydraulic stations
+-- (one reading per point and date; the thermal image is kept in attachments)
+CREATE TABLE IF NOT EXISTS thermal_readings (
+  id            SERIAL PRIMARY KEY,
+  point_id      INTEGER NOT NULL REFERENCES vibration_points(id) ON DELETE CASCADE,
+  measured_date DATE NOT NULL,
+  temp_max      NUMERIC(8,2) NOT NULL,
+  temp_ambient  NUMERIC(8,2),
+  note          TEXT,
+  entered_by    INTEGER REFERENCES users(id),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (point_id, measured_date)
+);
+CREATE INDEX IF NOT EXISTS idx_thermal_readings_date ON thermal_readings(measured_date);
+
+-- temperature limits per component; seeded with provisional values that the
+-- department still has to confirm (confirmed = FALSE)
+CREATE TABLE IF NOT EXISTS thermal_limits (
+  component   TEXT PRIMARY KEY,
+  warn_c      NUMERIC(8,2) NOT NULL,
+  crit_c      NUMERIC(8,2) NOT NULL,
+  confirmed   BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by  INTEGER REFERENCES users(id),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO thermal_limits (component, warn_c, crit_c) VALUES ('GEARBOX', 80, 90), ('HYDRAULIC', 60, 70)
+  ON CONFLICT (component) DO NOTHING;
+
+-- abnormality records can now come from vibration or thermal readings too
+ALTER TABLE abnormality_records ADD COLUMN IF NOT EXISTS source_type TEXT NOT NULL DEFAULT 'OIL';
+ALTER TABLE abnormality_records ADD COLUMN IF NOT EXISTS vibration_point_id INTEGER REFERENCES vibration_points(id) ON DELETE SET NULL;
+ALTER TABLE abnormality_records ADD COLUMN IF NOT EXISTS measured_date DATE;
+ALTER TABLE abnormality_records ALTER COLUMN sample_id DROP NOT NULL;
+ALTER TABLE abnormality_records ALTER COLUMN equipment_id DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_abnormality_point ON abnormality_records(vibration_point_id);
