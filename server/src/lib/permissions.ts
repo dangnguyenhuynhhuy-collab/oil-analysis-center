@@ -59,8 +59,6 @@ export const PERMISSIONS = {
   REPORT_VIEW: 'report.view',
   REPORT_EXPORT: 'report.export',
 
-  AI_USE: 'ai.use',
-
   ADMIN_USERS: 'admin.users',
   ADMIN_SETTINGS: 'admin.settings',
   ADMIN_AUDIT: 'admin.audit',
@@ -102,8 +100,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     PERMISSIONS.ABNORMALITY_DELETE,
     PERMISSIONS.TREND_VIEW,
     PERMISSIONS.REPORT_VIEW,
-    PERMISSIONS.REPORT_EXPORT,
-    PERMISSIONS.AI_USE
+    PERMISSIONS.REPORT_EXPORT
   ],
   LABORATORY: [
     PERMISSIONS.DASHBOARD_VIEW,

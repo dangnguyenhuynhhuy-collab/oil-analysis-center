@@ -12,7 +12,7 @@ export const DICT = {
   'nav.group.master': { vi: 'Dữ liệu danh mục', zh: '基础资料' },
   'nav.group.testing': { vi: 'Quản lý kiểm nghiệm', zh: '检测管理' },
   'nav.group.analysis': { vi: 'Phân tích & xử lý', zh: '分析与处理' },
-  'nav.group.reporting': { vi: 'Báo cáo & AI', zh: '报表与智能' },
+  'nav.group.reporting': { vi: 'Báo cáo', zh: '报表' },
   'nav.group.admin': { vi: 'Quản trị hệ thống', zh: '系统管理' },
 
   'nav.dashboard': { vi: 'Tổng quan dashboard', zh: '总览看板' },
@@ -25,7 +25,6 @@ export const DICT = {
   'nav.abnormality': { vi: 'Bất thường & xử lý', zh: '异常跟踪处理' },
   'nav.trend': { vi: 'Phân tích xu hướng', zh: '趋势分析' },
   'nav.report': { vi: 'Trung tâm báo cáo', zh: '报表中心' },
-  'nav.ai': { vi: 'Trợ lý phân tích AI', zh: 'AI 智能分析助手' },
   'nav.admin': { vi: 'Quản trị hệ thống', zh: '系统管理' },
 
   'action.login': { vi: 'Đăng nhập', zh: '登录' },

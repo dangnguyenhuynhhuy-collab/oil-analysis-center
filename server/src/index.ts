@@ -15,6 +15,7 @@ import metaRoutes from './routes/meta.routes.js'
 import dashboardRoutes from './routes/dashboard.routes.js'
 import masterDataRoutes from './routes/masterdata.routes.js'
 import importExportRoutes from './routes/importexport.routes.js'
+import reportRoutes from './routes/report.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import testPlanRoutes from './routes/testplan.routes.js'
 import sampleRoutes from './routes/sample.routes.js'
@@ -58,6 +59,7 @@ async function bootstrap(): Promise<void> {
   app.use('/api/analysis', requireAuth, requireCsrf, analysisRoutes)
   app.use('/api/abnormalities', requireAuth, requireCsrf, abnormalityRoutes)
   app.use('/api/trends', requireAuth, requireCsrf, trendRoutes)
+  app.use('/api/reports', requireAuth, requireCsrf, reportRoutes)
 
   app.use('/api', notFound)
 
