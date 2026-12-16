@@ -17,6 +17,16 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     })
     return
   }
+  // a route can show its own bilingual message to the user by setting expose: true
+  const e = err as { status?: number; expose?: boolean; message?: string; code?: string } | null
+  if (e?.expose && e.status === 400 && e.message) {
+    res.status(400).json({ error: 'BAD_REQUEST', message: e.message })
+    return
+  }
+  if (e?.code === 'LIMIT_FILE_SIZE') {
+    res.status(413).json({ error: 'PAYLOAD_TOO_LARGE', message: 'File quá lớn / 文件过大' })
+    return
+  }
   // errors raised by body-parser (invalid JSON, body too large)
   const status = (err as { status?: number; type?: string } | null)?.status
   if (status === 400 || status === 413) {
