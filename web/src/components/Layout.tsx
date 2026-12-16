@@ -28,8 +28,8 @@ export function Layout() {
   }, [location.pathname])
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-surface">
-      <div className={clsx('hidden shrink-0 lg:block', collapsed ? 'w-[72px]' : 'w-[268px]')}>
+    <div className="flex h-screen w-full overflow-hidden bg-surface print:block print:h-auto print:overflow-visible print:bg-white">
+      <div className={clsx('hidden shrink-0 lg:block print:!hidden', collapsed ? 'w-[72px]' : 'w-[268px]')}>
         <Sidebar collapsed={collapsed} />
       </div>
 
@@ -42,9 +42,11 @@ export function Layout() {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar onToggleSidebar={() => setMobileOpen(true)} datasetMode={datasetMode} />
-        <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-6 lg:py-6">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        <div className="print:hidden">
+          <TopBar onToggleSidebar={() => setMobileOpen(true)} datasetMode={datasetMode} />
+        </div>
+        <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-6 lg:py-6 print:overflow-visible print:p-0">
           <div className="mx-auto w-full max-w-[1600px] animate-fadeUp">
             {DEMO_MODE && (
               <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] text-sky-800">

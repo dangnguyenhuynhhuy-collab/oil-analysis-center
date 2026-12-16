@@ -36,10 +36,5 @@ export const MODULE_SCOPES: Record<string, ScopeItem[]> = {
     { vi: 'Báo cáo tuần, tháng, quý, năm, bất thường, kế hoạch, so sánh phân xưởng', zh: '周报、月报、季报、年报、异常报表、计划报表、车间对比报表' },
     { vi: 'Xuất Excel (.xlsx), PDF, CSV và in trực tiếp', zh: '导出 Excel (.xlsx)、PDF、CSV 并支持直接打印' },
     { vi: 'Báo cáo song ngữ Việt – Trung', zh: '中越双语报表' }
-  ],
-  '/ai-assistant': [
-    { vi: 'Đọc và giải thích ý nghĩa các chỉ tiêu kiểm nghiệm', zh: '解读检测指标含义' },
-    { vi: 'Phân tích xu hướng, nhận diện bất thường và đề xuất nguyên nhân', zh: '分析趋势、识别异常并推测可能原因' },
-    { vi: 'Chỉ phân tích dữ liệu đang có, không tự tạo số liệu', zh: '仅基于现有数据分析，绝不虚构数据' }
   ]
 }

@@ -251,7 +251,7 @@ không tự suy đoán giới hạn kỹ thuật.
 | **Phase 2** | CRUD Oil Master / Thiết bị / Điểm lấy mẫu / Tiêu chuẩn kiểm nghiệm + Import/Export Excel | ✅ Hoàn thành |
 | **Phase 3** | Test Plan, Sample Management, Laboratory Results, Import/Export Excel | ✅ Hoàn thành |
 | **Phase 4** | Oil Condition Analysis, Quản lý bất thường & biện pháp, Trend Analysis | ✅ Hoàn thành |
-| Phase 5 | Report Center (Excel/PDF/CSV, song ngữ), AI Oil Analysis Assistant | ⏳ |
+| Phase 5 | Report Center (Excel/PDF/CSV, song ngữ). Đã bỏ AI Oil Analysis Assistant | ⏳ |
 | Phase 6 | Kiểm thử chức năng, phân quyền, dữ liệu, responsive, xử lý lỗi | ⏳ |
 
 Các module chưa triển khai hiển thị trang thông báo **phạm vi chức năng dự kiến** và

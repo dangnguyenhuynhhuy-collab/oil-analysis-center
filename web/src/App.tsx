@@ -14,7 +14,7 @@ import { Analysis } from './pages/Analysis'
 import { Abnormality } from './pages/Abnormality'
 import { Trend } from './pages/Trend'
 import { Admin } from './pages/Admin'
-import { ModulePlaceholder } from './pages/ModulePlaceholder'
+import { Reports } from './pages/Reports'
 import { MODULES } from './config/modules'
 import { useI18n } from './i18n'
 import { ToastProvider } from './components/Toast'
@@ -73,8 +73,7 @@ export default function App() {
         <Route path="/analysis" element={<PermissionRoute path="/analysis"><Analysis /></PermissionRoute>} />
         <Route path="/abnormality" element={<PermissionRoute path="/abnormality"><Abnormality /></PermissionRoute>} />
         <Route path="/trend" element={<PermissionRoute path="/trend"><Trend /></PermissionRoute>} />
-        <Route path="/reports" element={<ModulePlaceholder />} />
-        <Route path="/ai-assistant" element={<ModulePlaceholder />} />
+        <Route path="/reports" element={<PermissionRoute path="/reports"><Reports /></PermissionRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
