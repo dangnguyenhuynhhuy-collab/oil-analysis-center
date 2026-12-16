@@ -1,4 +1,8 @@
 import { Router } from 'express'
+import fs from 'node:fs'
+import path from 'node:path'
+import multer from 'multer'
+import { config } from '../config.js'
 import { z } from 'zod'
 import { db } from '../db/index.js'
 import { asyncHandler } from '../middleware/error.js'
@@ -90,6 +94,16 @@ router.get(
       ].join('\n'),
       params
     )
+    // laboratory report PDF of each sample (newest upload wins)
+    const sampleIds = [...new Set(rows.map((row) => Number(row.sample_id)))]
+    const files = new Map<number, { id: number; fileName: string }>()
+    if (sampleIds.length) {
+      const att = await db.query(
+        'SELECT DISTINCT ON (entity_id) id, entity_id, file_name FROM attachments WHERE entity_type = $1 AND entity_id = ANY($2::int[]) ORDER BY entity_id, id DESC',
+        [REPORT_ENTITY, sampleIds]
+      )
+      for (const a of att) files.set(Number(a.entity_id), { id: Number(a.id), fileName: String(a.file_name) })
+    }
     res.json({
       items: rows.map((row) => ({
         id: Number(row.id),
@@ -107,6 +121,7 @@ router.get(
         standardUpperLimit: row.standard_upper_limit === null ? null : Number(row.standard_upper_limit),
         laboratory: row.laboratory,
         reportNo: row.report_no,
+        reportFile: files.get(Number(row.sample_id)) ?? null,
         remarks: row.remarks,
         equipmentCode: String(row.equipment_code),
         equipmentNameVi: String(row.equipment_name_vi),
@@ -124,6 +139,132 @@ router.get(
         pendingStandard: Number(counts[0]?.pending_standard ?? 0)
       }
     })
+  })
+)
+
+/* ------------------------ laboratory report PDF ------------------------
+ * One PDF per sample (the report the laboratory issues for the whole sample).
+ * Uploading also writes the report number on every result of the sample.
+ */
+const REPORT_ENTITY = 'oil_sample_report'
+const REPORT_DIR = path.join(config.uploadsDir, 'lab-reports')
+fs.mkdirSync(REPORT_DIR, { recursive: true })
+const reportUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, REPORT_DIR),
+    filename: (_req, _file, cb) => cb(null, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.pdf')
+  }),
+  limits: { fileSize: 20 * 1024 * 1024 }
+})
+
+const isPdf = (file: string): boolean => {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const head = Buffer.alloc(5)
+    fs.readSync(fd, head, 0, 5, 0)
+    return head.toString('latin1') === '%PDF-'
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+const insideReportDir = (file: string): boolean => path.resolve(file).startsWith(path.resolve(REPORT_DIR) + path.sep)
+
+router.post(
+  '/samples/:sampleId/report',
+  requirePermission(PERMISSIONS.RESULT_EDIT),
+  reportUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    const file = req.file
+    const drop = () => file && fs.rmSync(file.path, { force: true })
+    const sampleId = Number(req.params.sampleId)
+    const reportNo = typeof req.body?.reportNo === 'string' ? req.body.reportNo.trim().slice(0, 80) : ''
+    if (!Number.isInteger(sampleId) || sampleId <= 0) {
+      drop()
+      res.status(400).json({ error: 'BAD_REQUEST', message: 'Mẫu không hợp lệ / 样品无效' })
+      return
+    }
+    if (!file) {
+      res.status(400).json({ error: 'FILE_REQUIRED', message: 'Chưa chọn file PDF / 未选择 PDF 文件' })
+      return
+    }
+    if (!isPdf(file.path)) {
+      drop()
+      res.status(400).json({ error: 'NOT_PDF', message: 'File không phải PDF / 文件不是 PDF 格式' })
+      return
+    }
+    const sample = await db.query('SELECT id FROM oil_samples WHERE id = $1', [sampleId])
+    if (!sample.length) {
+      drop()
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Không tìm thấy mẫu / 未找到样品' })
+      return
+    }
+    // multer decodes the original name as latin1
+    const fileName = Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200)
+    const rows = await db.query(
+      'INSERT INTO attachments (entity_type, entity_id, file_name, file_path, mime_type, size_bytes, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [REPORT_ENTITY, sampleId, fileName, file.path, 'application/pdf', file.size, req.user!.id]
+    )
+    if (reportNo) {
+      await db.query('UPDATE laboratory_results SET report_no = $1, updated_at = now() WHERE sample_id = $2', [reportNo, sampleId])
+    }
+    await writeAudit({
+      entityType: 'oil_samples',
+      entityId: sampleId,
+      action: 'LAB_REPORT_UPLOAD',
+      fieldName: 'report_no',
+      oldValue: null,
+      newValue: (reportNo || '—') + ' · ' + fileName,
+      userId: req.user!.id,
+      userName: req.user!.username,
+      ipAddress: clientIp(req)
+    })
+    res.status(201).json({ id: Number(rows[0].id), fileName, reportNo: reportNo || null })
+  })
+)
+
+router.get(
+  '/reports/:attachmentId',
+  requirePermission(PERMISSIONS.RESULT_VIEW),
+  asyncHandler(async (req, res) => {
+    const id = z.coerce.number().int().positive().parse(req.params.attachmentId)
+    const rows = await db.query('SELECT file_name, file_path FROM attachments WHERE id = $1 AND entity_type = $2', [id, REPORT_ENTITY])
+    // only files inside the report folder are ever served
+    if (!rows.length || !insideReportDir(String(rows[0].file_path)) || !fs.existsSync(String(rows[0].file_path))) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Không tìm thấy file phiếu kết quả / 未找到报告文件' })
+      return
+    }
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', "inline; filename=\"report.pdf\"; filename*=UTF-8''" + encodeURIComponent(String(rows[0].file_name)))
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.sendFile(path.resolve(String(rows[0].file_path)))
+  })
+)
+
+router.delete(
+  '/reports/:attachmentId',
+  requirePermission(PERMISSIONS.RESULT_EDIT),
+  asyncHandler(async (req, res) => {
+    const id = z.coerce.number().int().positive().parse(req.params.attachmentId)
+    const rows = await db.query('SELECT entity_id, file_name, file_path FROM attachments WHERE id = $1 AND entity_type = $2', [id, REPORT_ENTITY])
+    if (!rows.length) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Không tìm thấy file phiếu kết quả / 未找到报告文件' })
+      return
+    }
+    await db.query('DELETE FROM attachments WHERE id = $1', [id])
+    if (insideReportDir(String(rows[0].file_path))) fs.rmSync(path.resolve(String(rows[0].file_path)), { force: true })
+    await writeAudit({
+      entityType: 'oil_samples',
+      entityId: Number(rows[0].entity_id),
+      action: 'LAB_REPORT_DELETE',
+      fieldName: 'file_name',
+      oldValue: String(rows[0].file_name),
+      newValue: null,
+      userId: req.user!.id,
+      userName: req.user!.username,
+      ipAddress: clientIp(req)
+    })
+    res.json({ ok: true })
   })
 )
 
