@@ -9,6 +9,7 @@ import { SEVERITY_SQL } from '../lib/severity.js'
 import { parseVibrationWorkbook, type VibGroup } from '../lib/vibrationWorkbook.js'
 import { writeAudit } from '../lib/audit.js'
 import { clientIp } from '../middleware/auth.js'
+import { thermalHistory, thermalLimits } from './condition.routes.js'
 
 /**
  * Vibration monitoring / 振动检测.
@@ -260,7 +261,9 @@ router.get(
         grade: String(r.grade),
         source: r.source ? String(r.source) : null
       })),
-      oilSamples
+      oilSamples,
+      thermal: await thermalHistory(id),
+      thermalLimit: (await thermalLimits())[String(h.component)] ?? null
     })
   })
 )

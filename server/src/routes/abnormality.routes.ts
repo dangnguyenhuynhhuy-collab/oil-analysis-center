@@ -11,6 +11,7 @@ import { clientIp } from '../middleware/auth.js'
 import { writeAudit } from '../lib/audit.js'
 import { PERMISSIONS } from '../lib/permissions.js'
 import { toDateString, toTimestamp } from '../lib/datetime.js'
+import { CONDITION_COMPONENTS, detectConditionAbnormalities } from './condition.routes.js'
 
 const router = Router()
 
@@ -66,23 +67,34 @@ const LIST_QUERY = [
   '  ab.possible_cause, ab.possible_cause_zh, ab.recommended_inspection, ab.recommended_inspection_zh,',
   '  ab.responsible_user_id, ab.planned_completion_date, ab.actual_completion_date,',
   '  ab.verification_result, ab.closed_reason, ab.status, ab.is_demo, ab.created_at, ab.updated_at,',
-  '  s.sample_code, s.sampling_date,',
-  '  e.code AS equipment_code, e.name_vi AS equipment_name_vi, e.name_zh AS equipment_name_zh,',
+  '  ab.source_type, ab.vibration_point_id, ab.measured_date,',
+  '  vp.code AS point_code, vp.position AS point_position, vp.component AS point_component,',
+  '  COALESCE(s.sample_code, vp.code) AS sample_code, COALESCE(s.sampling_date, ab.measured_date) AS sampling_date,',
+  "  COALESCE(e.code, vp.machine_code) AS equipment_code,",
+  "  COALESCE(e.name_vi, vp.machine_name_vi) || CASE WHEN vp.id IS NULL THEN '' ELSE ' · ' || vp.position END AS equipment_name_vi,",
+  "  COALESCE(e.name_zh, vp.machine_name_zh) || CASE WHEN vp.id IS NULL THEN '' ELSE ' · ' || vp.position END AS equipment_name_zh,",
   '  d.code AS department_code, d.name_vi AS department_name_vi, d.name_zh AS department_name_zh,',
   '  om.code AS oil_code, om.name_vi AS oil_name_vi, om.name_zh AS oil_name_zh,',
   '  u.full_name AS responsible_name,',
   '  (SELECT COUNT(*)::int FROM corrective_actions ca WHERE ca.abnormality_id = ab.id) AS action_count,',
   "  (SELECT COUNT(*)::int FROM attachments at WHERE at.entity_type = 'abnormality_records' AND at.entity_id = ab.id) AS attachment_count",
   'FROM abnormality_records ab',
-  'JOIN oil_samples s ON s.id = ab.sample_id',
-  'JOIN equipment e ON e.id = ab.equipment_id',
-  'JOIN departments d ON d.id = e.department_id',
-  'JOIN oil_master om ON om.id = s.oil_master_id',
+  'LEFT JOIN oil_samples s ON s.id = ab.sample_id',
+  'LEFT JOIN vibration_points vp ON vp.id = ab.vibration_point_id',
+  'LEFT JOIN equipment e ON e.id = ab.equipment_id',
+  'LEFT JOIN departments d ON d.id = COALESCE(e.department_id, vp.department_id)',
+  'LEFT JOIN oil_master om ON om.id = s.oil_master_id',
   'LEFT JOIN users u ON u.id = ab.responsible_user_id'
 ].join('\n')
 
+const SOURCE_TYPES = ['OIL', 'VIBRATION', 'THERMAL'] as const
+const CONDITION_PARAMETERS: Record<string, string> = { VIB_VELOCITY: 'VIBRATION', VIB_RISE: 'VIBRATION', THERMAL_TEMP: 'THERMAL' }
+
 const abnormalBody = z.object({
-  sampleId: z.coerce.number().int().positive(),
+  sourceType: z.enum(SOURCE_TYPES).default('OIL'),
+  sampleId: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v), z.coerce.number().int().positive().nullable()),
+  vibrationPointId: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v), z.coerce.number().int().positive().nullable()).optional(),
+  measuredDate: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()).optional(),
   parameterCode: z.string().trim().min(1).max(60),
   abnormalValue: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v), z.coerce.number().nullable()),
   referenceStandard: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v), z.string().trim().max(300).nullable()),
@@ -106,19 +118,23 @@ function mapRow(row: Record<string, unknown>) {
   return {
     id: Number(row.id),
     code: String(row.code),
-    sampleId: Number(row.sample_id),
-    sampleCode: String(row.sample_code),
+    sourceType: String(row.source_type ?? 'OIL'),
+    vibrationPointId: row.vibration_point_id === null || row.vibration_point_id === undefined ? null : Number(row.vibration_point_id),
+    pointPosition: row.point_position ? String(row.point_position) : null,
+    pointComponent: row.point_component ? String(row.point_component) : null,
+    sampleId: row.sample_id === null ? null : Number(row.sample_id),
+    sampleCode: String(row.sample_code ?? ''),
     samplingDate: toDateString(row.sampling_date),
-    equipmentId: Number(row.equipment_id),
-    equipmentCode: String(row.equipment_code),
-    equipmentNameVi: String(row.equipment_name_vi),
-    equipmentNameZh: String(row.equipment_name_zh),
-    departmentCode: String(row.department_code),
-    departmentNameVi: String(row.department_name_vi),
-    departmentNameZh: String(row.department_name_zh),
-    oilCode: String(row.oil_code),
-    oilNameVi: String(row.oil_name_vi),
-    oilNameZh: String(row.oil_name_zh),
+    equipmentId: row.equipment_id === null ? null : Number(row.equipment_id),
+    equipmentCode: String(row.equipment_code ?? ''),
+    equipmentNameVi: String(row.equipment_name_vi ?? ''),
+    equipmentNameZh: String(row.equipment_name_zh ?? ''),
+    departmentCode: String(row.department_code ?? ''),
+    departmentNameVi: String(row.department_name_vi ?? ''),
+    departmentNameZh: String(row.department_name_zh ?? ''),
+    oilCode: String(row.oil_code ?? ''),
+    oilNameVi: String(row.oil_name_vi ?? ''),
+    oilNameZh: String(row.oil_name_zh ?? ''),
     parameterCode: String(row.parameter_code),
     abnormalValue: row.abnormal_value === null ? null : Number(row.abnormal_value),
     referenceStandard: row.reference_standard,
@@ -158,12 +174,13 @@ router.get(
     if (query.status) add('ab.status = ?', query.status)
     if (query.severity) add('ab.severity = ?', query.severity)
     if (query.equipmentId) add('ab.equipment_id = ?', Number(query.equipmentId))
-    if (query.departmentId) add('e.department_id = ?', Number(query.departmentId))
+    if (query.departmentId) add('COALESCE(e.department_id, vp.department_id) = ?', Number(query.departmentId))
+    if (query.sourceType) add('ab.source_type = ?', query.sourceType)
     if (query.from) add('ab.created_at >= ?::date', query.from)
     if (query.to) add('ab.created_at <= ?::date', query.to)
     if (query.q) {
       params.push('%' + query.q.toLowerCase() + '%')
-      where.push('(lower(ab.code) LIKE $' + params.length + ' OR lower(e.code) LIKE $' + params.length + ')')
+      where.push('(lower(ab.code) LIKE $' + params.length + ' OR lower(e.code) LIKE $' + params.length + ' OR lower(vp.code) LIKE $' + params.length + ' OR lower(vp.machine_code) LIKE $' + params.length + ')')
     }
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
     const rows = await db.query(LIST_QUERY + ' ' + whereSql + ' ORDER BY ab.created_at DESC, ab.id DESC LIMIT 500', params)
@@ -176,7 +193,11 @@ router.get(
         "  COUNT(*) FILTER (WHERE ab.status = 'PENDING_VERIFICATION')::int AS pending_verification,",
         "  COUNT(*) FILTER (WHERE ab.status = 'CLOSED')::int AS closed,",
         "  COUNT(*) FILTER (WHERE ab.status <> 'CLOSED' AND ab.severity = 'RED')::int AS critical_open",
-        'FROM abnormality_records ab JOIN equipment e ON e.id = ab.equipment_id ' + whereSql
+        "  , COUNT(*) FILTER (WHERE ab.source_type = 'OIL')::int AS src_oil,",
+        "  COUNT(*) FILTER (WHERE ab.source_type = 'VIBRATION')::int AS src_vibration,",
+        "  COUNT(*) FILTER (WHERE ab.source_type = 'THERMAL')::int AS src_thermal",
+        'FROM abnormality_records ab LEFT JOIN equipment e ON e.id = ab.equipment_id',
+        'LEFT JOIN vibration_points vp ON vp.id = ab.vibration_point_id ' + whereSql
       ].join('\n'),
       params
     )
@@ -189,7 +210,12 @@ router.get(
         actionInProgress: Number(counts[0]?.action_in_progress ?? 0),
         pendingVerification: Number(counts[0]?.pending_verification ?? 0),
         closed: Number(counts[0]?.closed ?? 0),
-        criticalOpen: Number(counts[0]?.critical_open ?? 0)
+        criticalOpen: Number(counts[0]?.critical_open ?? 0),
+        bySource: {
+          OIL: Number(counts[0]?.src_oil ?? 0),
+          VIBRATION: Number(counts[0]?.src_vibration ?? 0),
+          THERMAL: Number(counts[0]?.src_thermal ?? 0)
+        }
       }
     })
   })
@@ -239,6 +265,8 @@ router.get(
           (row.crit_max !== null && Number(row.test_value) > Number(row.crit_max)) ||
           (row.crit_min !== null && Number(row.test_value) < Number(row.crit_min))
         return {
+          key: 'O' + Number(row.result_id),
+          sourceType: 'OIL',
           resultId: Number(row.result_id),
           sampleId: Number(row.sample_id),
           sampleCode: String(row.sample_code),
@@ -258,7 +286,34 @@ router.get(
           severity: isCritical ? 'RED' : 'ORANGE'
         }
       })
-    res.json({ items, scannedRows: rows.length })
+    const condition = (await detectConditionAbnormalities()).map((c) => ({
+      key: c.key,
+      sourceType: c.sourceType,
+      resultId: null,
+      sampleId: null,
+      sampleCode: c.pointCode,
+      samplingDate: c.measuredDate,
+      testDate: c.measuredDate,
+      equipmentId: null,
+      equipmentCode: c.equipmentCode,
+      equipmentNameVi: c.equipmentNameVi,
+      equipmentNameZh: c.equipmentNameZh,
+      parameterCode: c.parameterCode,
+      parameterNameVi: c.parameterCode,
+      parameterNameZh: c.parameterCode,
+      testValue: c.value,
+      unit: c.unit,
+      limitMin: null,
+      limitMax: null,
+      severity: c.severity,
+      vibrationPointId: c.pointId,
+      reference: c.reference,
+      descriptionVi: c.descriptionVi,
+      descriptionZh: c.descriptionZh,
+      recommendedInspection: c.recommendedInspection,
+      recommendedInspectionZh: c.recommendedInspectionZh
+    }))
+    res.json({ items: [...condition, ...items], scannedRows: rows.length })
   })
 )
 
@@ -346,21 +401,53 @@ router.post(
   requirePermission(PERMISSIONS.ABNORMALITY_EDIT),
   asyncHandler(async (req, res) => {
     const body = abnormalBody.parse(req.body)
-    const sample = await db.query('SELECT id, equipment_id FROM oil_samples WHERE id = $1', [body.sampleId])
-    if (!sample.length) {
-      res.status(400).json({ error: 'INVALID_SAMPLE', message: 'Không tìm thấy mẫu dầu / 未找到油样' })
-      return
-    }
-    const duplicate = await db.query(
-      'SELECT id FROM abnormality_records WHERE sample_id = $1 AND parameter_code = $2',
-      [body.sampleId, body.parameterCode]
-    )
-    if (duplicate.length) {
-      res.status(409).json({
-        error: 'DUPLICATE',
-        message: 'Phiếu bất thường cho mẫu và chỉ tiêu này đã tồn tại / 该样品该参数的异常记录已存在'
-      })
-      return
+    let equipmentId: number | null = null
+    let pointId: number | null = null
+    let measuredDate: string | null = null
+    if (body.sourceType === 'OIL') {
+      const sample = body.sampleId ? await db.query('SELECT id, equipment_id FROM oil_samples WHERE id = $1', [body.sampleId]) : []
+      if (!sample.length) {
+        res.status(400).json({ error: 'INVALID_SAMPLE', message: 'Không tìm thấy mẫu dầu / 未找到油样' })
+        return
+      }
+      equipmentId = Number(sample[0].equipment_id)
+      const duplicate = await db.query(
+        'SELECT id FROM abnormality_records WHERE sample_id = $1 AND parameter_code = $2',
+        [body.sampleId, body.parameterCode]
+      )
+      if (duplicate.length) {
+        res.status(409).json({
+          error: 'DUPLICATE',
+          message: 'Phiếu bất thường cho mẫu và chỉ tiêu này đã tồn tại / 该样品该参数的异常记录已存在'
+        })
+        return
+      }
+    } else {
+      const point = body.vibrationPointId
+        ? await db.query('SELECT id, equipment_id, component FROM vibration_points WHERE id = $1', [body.vibrationPointId])
+        : []
+      if (!point.length || !(CONDITION_COMPONENTS as readonly string[]).includes(String(point[0].component))) {
+        res.status(400).json({ error: 'INVALID_POINT', message: 'Không tìm thấy điểm đo hộp số / trạm thủy lực / 未找到齿轮箱或液压站测点' })
+        return
+      }
+      if (CONDITION_PARAMETERS[body.parameterCode] !== body.sourceType || !body.measuredDate) {
+        res.status(400).json({ error: 'INVALID_PARAMETER', message: 'Chỉ tiêu hoặc ngày đo không hợp lệ / 参数或测量日期无效' })
+        return
+      }
+      pointId = Number(point[0].id)
+      equipmentId = point[0].equipment_id === null ? null : Number(point[0].equipment_id)
+      measuredDate = body.measuredDate
+      const duplicate = await db.query(
+        "SELECT id FROM abnormality_records WHERE vibration_point_id = $1 AND parameter_code = $2 AND (status <> 'CLOSED' OR measured_date = $3::date)",
+        [pointId, body.parameterCode, measuredDate]
+      )
+      if (duplicate.length) {
+        res.status(409).json({
+          error: 'DUPLICATE',
+          message: 'Điểm đo này đã có phiếu bất thường đang mở cho cùng chỉ tiêu / 该测点同一参数已有未关闭的异常记录'
+        })
+        return
+      }
     }
     const code = await nextAbnormalityCode()
     const rows = await db.query(
@@ -368,14 +455,15 @@ router.post(
         'INSERT INTO abnormality_records (code, sample_id, equipment_id, parameter_code, abnormal_value,',
         '  reference_standard, severity, description_vi, description_zh, possible_cause, possible_cause_zh,',
         '  recommended_inspection, recommended_inspection_zh, responsible_user_id, planned_completion_date,',
-        '  actual_completion_date, verification_result, closed_reason, status, is_demo, updated_at)',
-        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,FALSE, now())',
+        '  actual_completion_date, verification_result, closed_reason, status, is_demo, updated_at,',
+        '  source_type, vibration_point_id, measured_date)',
+        'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,FALSE, now(), $20, $21, $22::date)',
         'RETURNING id'
       ].join('\n'),
       [
         code,
-        body.sampleId,
-        Number(sample[0].equipment_id),
+        body.sourceType === 'OIL' ? body.sampleId : null,
+        equipmentId,
         body.parameterCode,
         body.abnormalValue,
         body.referenceStandard,
@@ -391,7 +479,10 @@ router.post(
         body.actualCompletionDate,
         body.verificationResult,
         body.closedReason,
-        body.status
+        body.status,
+        body.sourceType,
+        pointId,
+        measuredDate
       ]
     )
     const id = Number(rows[0].id)

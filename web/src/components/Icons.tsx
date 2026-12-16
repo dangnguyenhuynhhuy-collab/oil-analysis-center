@@ -93,6 +93,20 @@ export const IconVibration = (p: IconProps) => (
   </Base>
 )
 
+export const IconGear = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
+  </Base>
+)
+
+export const IconThermal = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z" />
+    <path d="M12 9v7" />
+  </Base>
+)
+
 export const IconRobot = (p: IconProps) => (
   <Base {...p}>
     <rect x="4" y="8" width="16" height="12" rx="3" />

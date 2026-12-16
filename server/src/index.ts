@@ -24,6 +24,7 @@ import analysisRoutes from './routes/analysis.routes.js'
 import abnormalityRoutes from './routes/abnormality.routes.js'
 import trendRoutes from './routes/trend.routes.js'
 import vibrationRoutes from './routes/vibration.routes.js'
+import conditionRoutes from './routes/condition.routes.js'
 
 async function bootstrap(): Promise<void> {
   const app = express()
@@ -62,6 +63,7 @@ async function bootstrap(): Promise<void> {
   app.use('/api/trends', requireAuth, requireCsrf, trendRoutes)
   app.use('/api/reports', requireAuth, requireCsrf, reportRoutes)
   app.use('/api/vibration', requireAuth, requireCsrf, vibrationRoutes)
+app.use('/api/condition', requireAuth, requireCsrf, conditionRoutes)
 
   app.use('/api', notFound)
 
