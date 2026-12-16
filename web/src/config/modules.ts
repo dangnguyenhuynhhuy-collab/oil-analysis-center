@@ -9,6 +9,7 @@ import {
   IconChart,
   IconWarning,
   IconTrend,
+  IconVibration,
   IconReport,
   IconSettings
 } from '../components/Icons'
@@ -35,6 +36,7 @@ export const MODULES: ModuleDef[] = [
   { path: '/analysis', labelKey: 'nav.analysis', group: 'analysis', icon: IconChart, permission: 'analysis.view', phase: 4, implemented: true },
   { path: '/abnormality', labelKey: 'nav.abnormality', group: 'analysis', icon: IconWarning, permission: 'abnormality.view', phase: 4, implemented: true },
   { path: '/trend', labelKey: 'nav.trend', group: 'analysis', icon: IconTrend, permission: 'trend.view', phase: 4, implemented: true },
+  { path: '/vibration', labelKey: 'nav.vibration', group: 'analysis', icon: IconVibration, permission: 'vibration.view', phase: 4, implemented: true },
   { path: '/reports', labelKey: 'nav.report', group: 'reporting', icon: IconReport, permission: 'report.view', phase: 5, implemented: true },
   { path: '/admin', labelKey: 'nav.admin', group: 'admin', icon: IconSettings, permission: 'admin.users', phase: 1, implemented: true }
 ]

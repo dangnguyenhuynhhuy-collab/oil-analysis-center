@@ -252,6 +252,7 @@ không tự suy đoán giới hạn kỹ thuật.
 | **Phase 3** | Test Plan, Sample Management, Laboratory Results, Import/Export Excel | ✅ Hoàn thành |
 | **Phase 4** | Oil Condition Analysis, Quản lý bất thường & biện pháp, Trend Analysis | ✅ Hoàn thành |
 | Phase 5 | Report Center (Excel/PDF/CSV, song ngữ). Đã bỏ AI Oil Analysis Assistant | ⏳ |
+| Phase 6 | Rung động / 振动检测: cấp A/B/C/D theo 振动烈度, đối chiếu với dầu cùng thiết bị, tải file đo rung hằng tháng | ⏳ |
 | Phase 6 | Kiểm thử chức năng, phân quyền, dữ liệu, responsive, xử lý lỗi | ⏳ |
 
 Các module chưa triển khai hiển thị trang thông báo **phạm vi chức năng dự kiến** và

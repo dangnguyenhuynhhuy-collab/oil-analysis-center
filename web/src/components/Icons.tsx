@@ -87,6 +87,12 @@ export const IconReport = (p: IconProps) => (
   </Base>
 )
 
+export const IconVibration = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M2 12h3l2-6 3 12 3-9 2 5 2-2h5" />
+  </Base>
+)
+
 export const IconRobot = (p: IconProps) => (
   <Base {...p}>
     <rect x="4" y="8" width="16" height="12" rx="3" />

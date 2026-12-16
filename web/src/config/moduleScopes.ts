@@ -32,6 +32,11 @@ export const MODULE_SCOPES: Record<string, ScopeItem[]> = {
     { vi: 'So sánh kết quả hiện tại, lần trước, trung bình và giới hạn', zh: '对比当前值、上次值、平均值与限值' },
     { vi: 'Phát hiện xu hướng tăng hoặc giảm bất thường', zh: '识别异常上升或下降趋势' }
   ],
+  '/vibration': [
+    { vi: 'Vận tốc rung (mm/s) theo vị trí đo, 3 hướng H/V/A', zh: '按测点显示三向 (H/V/A) 振动速度 (mm/s)' },
+    { vi: 'Xếp cấp A/B/C/D theo tiêu chuẩn 振动烈度', zh: '按振动烈度标准判定 A/B/C/D 等级' },
+    { vi: 'Đối chiếu với kết quả dầu của cùng hộp số / trạm thủy lực', zh: '与同一减速机 / 液压站的油品结果对照' }
+  ],
   '/reports': [
     { vi: 'Báo cáo tuần, tháng, quý, năm, bất thường, kế hoạch, so sánh phân xưởng', zh: '周报、月报、季报、年报、异常报表、计划报表、车间对比报表' },
     { vi: 'Xuất Excel (.xlsx), PDF, CSV và in trực tiếp', zh: '导出 Excel (.xlsx)、PDF、CSV 并支持直接打印' },

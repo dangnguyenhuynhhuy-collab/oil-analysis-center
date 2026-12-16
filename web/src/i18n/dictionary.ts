@@ -24,6 +24,7 @@ export const DICT = {
   'nav.analysis': { vi: 'Phân tích tình trạng dầu', zh: '油品状态分析' },
   'nav.abnormality': { vi: 'Bất thường & xử lý', zh: '异常跟踪处理' },
   'nav.trend': { vi: 'Phân tích xu hướng', zh: '趋势分析' },
+  'nav.vibration': { vi: 'Rung động', zh: '振动检测' },
   'nav.report': { vi: 'Trung tâm báo cáo', zh: '报表中心' },
   'nav.admin': { vi: 'Quản trị hệ thống', zh: '系统管理' },
 

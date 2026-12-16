@@ -393,3 +393,50 @@ CREATE TABLE IF NOT EXISTS import_staging (
 );
 
 CREATE INDEX IF NOT EXISTS idx_import_staging_batch ON import_staging(batch_id);
+
+-- ---------------------------------------------------------------------------
+-- Vibration monitoring / 振动检测
+-- One point = one measuring position of a machine (3 directions H/V/A).
+-- equipment_id links the position to the oil equipment (gearbox, hydraulic
+-- station) of the same machine when the match is unique.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS vibration_points (
+  id             SERIAL PRIMARY KEY,
+  code           TEXT NOT NULL UNIQUE,
+  machine_code   TEXT NOT NULL,
+  machine_name_vi TEXT,
+  machine_name_zh TEXT,
+  factory_id     INTEGER NOT NULL REFERENCES factories(id),
+  department_id  INTEGER NOT NULL REFERENCES departments(id),
+  equipment_id   INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
+  position       TEXT NOT NULL,
+  component      TEXT NOT NULL DEFAULT 'OTHER',
+  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
+  notes          TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vibration_points_department ON vibration_points(department_id);
+CREATE INDEX IF NOT EXISTS idx_vibration_points_equipment ON vibration_points(equipment_id);
+
+CREATE TABLE IF NOT EXISTS vibration_readings (
+  id             SERIAL PRIMARY KEY,
+  point_id       INTEGER NOT NULL REFERENCES vibration_points(id) ON DELETE CASCADE,
+  measured_date  DATE NOT NULL,
+  value_h        NUMERIC(10,4),
+  value_v        NUMERIC(10,4),
+  value_a        NUMERIC(10,4),
+  value_max      NUMERIC(10,4) NOT NULL,
+  source         TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (point_id, measured_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_vibration_readings_date ON vibration_readings(measured_date);
+
+-- hashed keys of the source workbook (machine code + position), so a new monthly
+-- file finds its points again without the real machine code being stored
+ALTER TABLE vibration_points ADD COLUMN IF NOT EXISTS source_key TEXT;
+ALTER TABLE vibration_points ADD COLUMN IF NOT EXISTS machine_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vibration_points_source_key ON vibration_points(source_key);
