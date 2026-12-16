@@ -23,6 +23,7 @@ import { useToast } from '../components/Toast'
 import { IconChart, IconDownload, IconSearch, IconUpload } from '../components/Icons'
 import { useAuth } from '../lib/auth'
 import { DEMO_MODE } from '../lib/demo'
+import { LabReportDialog, type LabReportTarget } from '../components/LabReportDialog'
 
 const CONDITIONS: ConditionStatus[] = ['GREEN', 'YELLOW', 'ORANGE', 'RED', 'PENDING_STANDARD']
 
@@ -69,6 +70,7 @@ export function Results() {
   const [saving, setSaving] = useState(false)
 
   const [editTarget, setEditTarget] = useState<ResultItem | null>(null)
+  const [reportTarget, setReportTarget] = useState<LabReportTarget | null>(null)
   const [editValue, setEditValue] = useState('')
   const [editRemark, setEditRemark] = useState('')
   const [revisions, setRevisions] = useState<ResultRevision[] | null>(null)
@@ -422,7 +424,33 @@ export function Results() {
                   </td>
                   <td><StatusBadge status={item.conditionStatus} short /></td>
                   <td className="text-xs">{item.laboratory ?? '—'}</td>
-                  <td className="text-xs">{item.reportNo ?? '—'}</td>
+                  <td className="text-xs">
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="font-mono">{item.reportNo ?? '—'}</span>
+                      <div className="flex items-center gap-1.5">
+                        {item.reportFile && (
+                          <a
+                            href={'/api/results/reports/' + item.reportFile.id}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={item.reportFile.fileName}
+                            className="inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-inset ring-red-600/20 hover:bg-red-100"
+                          >
+                            PDF
+                          </a>
+                        )}
+                        {!DEMO_MODE && can('result.edit') && (
+                          <button
+                            type="button"
+                            className="text-[11px] text-navy-700 underline-offset-2 hover:underline"
+                            onClick={() => setReportTarget({ sampleId: item.sampleId, sampleCode: item.sampleCode, reportNo: item.reportNo, reportFile: item.reportFile })}
+                          >
+                            {item.reportFile ? (language === 'zh' ? '更换' : 'Thay') : (language === 'zh' ? '+ 附 PDF' : '+ Đính kèm PDF')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </td>
                   <td>
                     <div className="flex items-center gap-1.5">
                       {!DEMO_MODE && can('result.edit') && (
@@ -716,6 +744,7 @@ export function Results() {
         </div>
       </Modal>
 
+      <LabReportDialog target={reportTarget} onClose={() => setReportTarget(null)} onSaved={() => void load()} />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={t('delete.title')}

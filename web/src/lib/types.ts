@@ -292,6 +292,7 @@ export type ResultItem = {
   standardUpperLimit: number | null
   laboratory: string | null
   reportNo: string | null
+  reportFile: { id: number; fileName: string } | null
   remarks: string | null
   equipmentCode: string
   equipmentNameVi: string
